@@ -1879,6 +1879,16 @@ class ActionExecutor:
                 pass
             full_raw = " ".join(r.text for r in self.vision.read_text(ss, min_confidence=0.3))
             if self.log_callback:
+        # Fallback: the calendar OCR sometimes drops the day number ('2026-12' with
+        # nothing after it). The time panel also prints the displayed date as
+        # 'YYYY-M-D[Today]'; trust it only when tagged [Today] (that is the server date).
+        if not date_str:
+            today_m = _re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})\s*\[\s*Today', time_raw, _re.I)
+            if today_m:
+                date_str = f"{today_m.group(1)}-{today_m.group(2)}-{today_m.group(3)}"
+                if self.log_callback:
+                    self.log_callback(f"  [{label}] calendar day missing — date '{date_str}' taken from time panel [Today]")
+
                 self.log_callback(f"  [{label}] full-screen OCR: '{full_raw}'")
             return self._fail(action,
                 f"{label}: could not parse date/time (cal='{cal_raw}' time='{time_raw}')")

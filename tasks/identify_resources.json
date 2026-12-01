@@ -2,6 +2,18 @@
   "name": "identify_resources",
   "actions": [
     {
+      "action": "repeat_if_template",
+      "template": "btn_close_endless_night.png",
+      "max_taps": 4,
+      "delay": 2.0,
+      "not_found_retries": 5,
+      "note": "Endless Night Falls popup can arrive late (~20-25s after login) and its X animates, so a single tap can miss — keep tapping until it is gone, and keep watching a few seconds for a late arrival. It hides btn_warehouse."
+    },
+    {
+      "action": "wait",
+      "seconds": 2.0
+    },
+    {
       "action": "if_template_tap",
       "template": "btn_warehouse.png",
       "required": true,

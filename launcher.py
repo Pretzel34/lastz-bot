@@ -11,6 +11,7 @@ Emulator index is 0-based:
 """
 
 import os
+import re
 import shutil
 import time
 import subprocess
@@ -145,15 +146,85 @@ def emulator_path_example(emulator_type: str) -> str:
     return _INSTALL_SEARCH.get(emulator_type, {}).get("example", "")
 
 
-def index_to_port(index: int, emulator_type: str = "MEmu") -> int:
-    """Convert 0-based instance index to ADB port."""
+_PORT_CACHE: dict = {}   # (emulator_type, index) -> (config path, mtime, port)
+_INSTALL_CACHE: dict = {}
+
+
+def _formula_port(index: int, emulator_type: str) -> int:
+    """Fallback ADB port guess when the emulator's own config can't be read."""
     p = get_profile(emulator_type)
+    if emulator_type == "Nox":
+        # Nox: first instance 62001, clones are numbered 62025, 62026, 62027...
+        # (NOT a fixed step).
+        return p["port_base"] if index <= 0 else 62024 + index
     return p["port_base"] + index * p["port_step"]
 
 
+def _port_config_path(index: int, emulator_type: str) -> str | None:
+    """Path of the emulator config file that records this instance's ADB port."""
+    if emulator_type == "Nox":
+        base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Nox")
+        name = "conf.ini" if index <= 0 else f"clone_Nox_{index}_conf.ini"
+        return os.path.join(base, name)
+    if emulator_type == "MEmu":
+        if "MEmu" not in _INSTALL_CACHE:
+            _INSTALL_CACHE["MEmu"] = find_emulator_install("MEmu")
+        root = _INSTALL_CACHE["MEmu"]
+        if not root:
+            return None
+        vm = "MEmu" if index <= 0 else f"MEmu_{index}"
+        return os.path.join(root, "MemuHyperv VMs", vm, f"{vm}.memu")
+    return None
+
+
+def discover_port(index: int, emulator_type: str = "MEmu") -> int | None:
+    """Read the instance's real ADB port from the emulator's own config.
+
+    Returns None (caller falls back to the formula) if the file is missing or
+    unparseable. Only Nox and MEmu are supported.
+    """
+    path = _port_config_path(index, emulator_type)
+    if not path:
+        return None
+    try:
+        mtime = os.path.getmtime(path)
+        hit = _PORT_CACHE.get((emulator_type, index))
+        if hit and hit[0] == path and hit[1] == mtime:
+            return hit[2]
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        if emulator_type == "Nox":
+            m = re.search(r"^adb_port=(\d+)", text, re.M)
+        else:  # MEmu
+            m = re.search(r'<Forwarding\s+name="ADB"[^>]*hostport="(\d+)"', text)
+        if not m:
+            return None
+        port = int(m.group(1))
+        if not 1024 <= port <= 65535:
+            return None
+        _PORT_CACHE[(emulator_type, index)] = (path, mtime, port)
+        return port
+    except (OSError, ValueError):
+        return None
+
+
+def index_to_port(index: int, emulator_type: str = "MEmu") -> int:
+    """Convert 0-based instance index to ADB port (config-discovered, else formula)."""
+    port = discover_port(index, emulator_type)
+    if port is not None:
+        return port
+    return _formula_port(index, emulator_type)
+
+
 def port_to_index(port: int, emulator_type: str = "MEmu") -> int:
-    """Convert ADB port to 0-based instance index."""
+    """Convert ADB port to 0-based instance index (config-discovered, else formula)."""
+    if emulator_type in ("Nox", "MEmu"):
+        for idx in range(0, 64):
+            if discover_port(idx, emulator_type) == port:
+                return idx
     p = get_profile(emulator_type)
+    if emulator_type == "Nox":
+        return 0 if port <= p["port_base"] else port - 62024
     return (port - p["port_base"]) // p["port_step"]
 
 
@@ -243,7 +314,7 @@ class EmulatorLauncher:
                     running = len(parts) >= 5 and int(parts[4].strip() or 0) > 0
                 elif emu == "Nox":
                     running = len(parts) >= 6 and int(parts[5].strip() or 0) > 0
-                port = p["port_base"] + cli_idx * p["port_step"]
+                port = index_to_port(cli_idx, emu)
                 results.append((cli_idx, port, running))
             except (ValueError, IndexError):
                 continue
@@ -328,7 +399,23 @@ class EmulatorLauncher:
             return False
 
         # ── Step 3: Verify the connection is real ─────────────────────────
-        if not self._verify_adb_connected(port):
+        # The ADB server can drop its device list right after connect (e.g. the
+        # emulator spawns its own adb that restarts the server — seen 2026-12-01 on
+        # Nox idx 3). Reconnect and re-verify a few times before giving up.
+        verified = self._verify_adb_connected(port)
+        for retry in range(1, 4):
+            if verified:
+                break
+            self._log(f"[Launcher] Re-connecting ADB on port {port} (retry {retry}/3)...", "warn")
+            time.sleep(3)
+            try:
+                subprocess.run([self.adb_path, "connect", f"127.0.0.1:{port}"],
+                               capture_output=True, text=True, timeout=10)
+            except Exception:
+                pass
+            time.sleep(1)
+            verified = self._verify_adb_connected(port)
+        if not verified:
             self._log(f"[Launcher] ADB connected but device not confirmed in 'adb devices' for port {port}", "error")
             return False
 

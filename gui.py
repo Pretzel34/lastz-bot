@@ -15,6 +15,7 @@ Requirements:
 """
 
 import json
+import os
 import re
 import sys
 import threading
@@ -1814,7 +1815,7 @@ class BotApp(ctk.CTk):
                 if not ok:
                     self.after(0, lambda: self._log(
                         f"✗ {name} failed to launch", "error"))
-                    self.after(0, self._stop_timer)
+                    self.after(0, self._check_timer_stop)
                     return
 
                 # Step 2 — connect bot engine to the now-running instance
@@ -2139,7 +2140,7 @@ class BotApp(ctk.CTk):
                 ok = launcher.launch_and_connect(index=idx, wait_for_game=True)
                 if not ok:
                     self.after(0, lambda: self._log(f"✗ {name}: emulator launch failed", "error"))
-                    self.after(0, self._stop_timer)
+                    self.after(0, self._on_launch_failed)
                     return
                 if engine._stop_event.is_set():
                     self.after(0, lambda: self._log(f"■ {name}: stopped during launch", "warn"))
@@ -2625,9 +2626,36 @@ class BotApp(ctk.CTk):
         else:
             self._update_status_display()
 
+    def _on_launch_failed(self):
+        """A farm failed to launch. Don't let that strand the bot: if the user hasn't
+        stopped everything, make sure the Next Cycle countdown is armed and ticking so
+        the failed farm is retried next cycle (2026-12-01: Farm 4's launch failure
+        landed AFTER Farm 3 completed the cycle, _check_timer_stop killed the timer,
+        and the bot idled for 1h+ with nothing to restart it)."""
+        if not self._halted.is_set():
+            any_active = any(
+                getattr(e, "_thread", None) and e._thread.is_alive()
+                for e in self.engines.values()
+            )
+            if not any_active:
+                if not self._cycle_complete_time:
+                    self._cycle_complete_time = datetime.now()
+                if not self._timer_running:
+                    self._start_timer()
+                self._update_status_display()
+                return
+        self._check_timer_stop()
+
     def _on_farm_cycle_complete(self):
         """Called when a farm's engine thread finishes — starts the Next Cycle countdown."""
         self._cycle_complete_time = datetime.now()
+        # A failed-launch path may have stopped the timer while other farms were
+        # still queued (2026-11-29: Prex Farm 1 boot timeout killed the timer, so
+        # the Next Cycle countdown never ticked and the bot idled for good).
+        # Restart it so the countdown always has something driving it — unless
+        # the user explicitly stopped everything.
+        if not self._timer_running and not self._halted.is_set():
+            self._start_timer()
         self._update_status_display()
 
     # ── Pre-buster shield window ──────────────────────────────────────────
@@ -3919,7 +3947,7 @@ if __name__ == "__main__":
     # Single-instance guard — prevent multiple GUI windows running at once.
     if sys.platform.startswith("win"):
         import ctypes
-        _mutex = ctypes.windll.kernel32.CreateMutexW(None, True, "LastZBot_SingleInstance")
+        _mutex = ctypes.windll.kernel32.CreateMutexW(None, True, "LastZBot_SingleInstance" + os.environ.get("LASTZBOT_INSTANCE", ""))
         if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
             ctypes.windll.user32.MessageBoxW(
                 0,

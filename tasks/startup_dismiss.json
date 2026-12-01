@@ -1,7 +1,10 @@
 {
   "name": "startup_dismiss",
   "actions": [
-    {"action": "wait", "seconds": 4},
+    {
+      "action": "wait",
+      "seconds": 4
+    },
     {
       "action": "if_template_tap",
       "template": "btn_opening_click_away.png",
@@ -26,6 +29,31 @@
       "required": false,
       "note": "Dismiss additional popup if present"
     },
-    {"action": "wait", "seconds": 4.0}
+    {
+      "action": "if_template_tap",
+      "template": "btn_close_endless_night.png",
+      "required": false,
+      "note": "Close the Endless Night Falls event popup (X top-right) if present"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_close_endless_night.png",
+      "required": false,
+      "note": "Late re-check: the Endless Night popup slides in ~9s after login (animated, so the first check can miss it)"
+    },
+    {
+      "action": "wait",
+      "seconds": 3.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_close_endless_night.png",
+      "required": false,
+      "note": "Late re-check: the Endless Night popup slides in ~9s after login (animated, so the first check can miss it)"
+    }
   ]
 }

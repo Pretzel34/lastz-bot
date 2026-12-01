@@ -20,7 +20,14 @@ def get_resource_dir() -> Path:
 
 
 def get_app_dir() -> Path:
-    """Return the directory where user-specific config/data should live."""
+    """Return the directory where user-specific config/data should live.
+
+    Set LASTZBOT_APP_DIR to point at an alternate profile (e.g. a Nox test
+    profile) so it never touches the normal AppData LastZBot data.
+    """
+    override = os.environ.get("LASTZBOT_APP_DIR")
+    if override:
+        return Path(override)
     if sys.platform.startswith("win"):
         base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
     elif sys.platform == "darwin":
