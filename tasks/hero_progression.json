@@ -57,11 +57,31 @@
             "btn_click_next_hero_alt.png",
             "btn_click_next_hero_alt_alt.png",
             "btn_click_next_hero_alt_alt_alt.png",
-            "btn_click_next_hero_alt_alt_alt_last"
+            "btn_click_next_hero_alt_alt_alt_last.png"
           ],
           "required": false,
+          "set_flag": "next_hero_tapped",
+          "note": "Root-caused live 2026-09-28 (hero_progression_20260928_143123.mp4): the loop was aborting around iteration 10 not because it ran out of heroes, but because the recording caught the next-hero arrow mid-glow-animation right after being tapped — all 4 template variants scored 0.56-0.79, consistently just under the 0.8 threshold, the same 'caught mid-animation' pattern hit elsewhere today. max_iterations is already 20, so that wasn't the limiting factor. This no longer aborts on a single miss — see the retry below"
+        },
+        {
+          "action": "wait",
+          "seconds": 1.5,
+          "if_not_flag": "next_hero_tapped"
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_click_next_hero.png",
+          "fallback_templates": [
+            "btn_click_next_hero_alt.png",
+            "btn_click_next_hero_alt_alt.png",
+            "btn_click_next_hero_alt_alt_alt.png",
+            "btn_click_next_hero_alt_alt_alt_last.png"
+          ],
+          "required": false,
+          "if_not_flag": "next_hero_tapped",
           "skip_task_if_not_found": true,
-          "log_skip": "No upgradeable hero found — ending hero progression"
+          "log_skip": "No upgradeable hero found — ending hero progression",
+          "note": "Retry — only reached when the first attempt above missed. Gives the glow-animation a moment to settle before genuinely giving up"
         },
         {
           "action": "wait",
@@ -104,8 +124,8 @@
     {
       "action": "run_task",
       "task": "fp_reward_collection.json",
-      "if_not_flag": "fp_chest3_claimed",
-      "note": "Chest 3 wasn't claimed on the first pass — try once more before finishing"
+      "if_not_flag": "fp_all_numbered_chests_claimed",
+      "note": "Run another pass unless all 3 numbered chests are already secured. Fixed 2026-09-28 — this used to gate on if_not_flag: fp_chest3_claimed, which only reflects a chest NEWLY claimed on that exact pass. Once all 3 were already secured from an earlier pass, nothing was ever newly claimed again, so this could never be satisfied and the task re-entered FP every single cycle forever (observed live on Prex Farm 2). The 24hr medal chest is intentionally excluded from this decision — see fp_reward_collection.json for how fp_all_numbered_chests_claimed is computed"
     }
   ]
 }

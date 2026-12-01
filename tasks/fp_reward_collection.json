@@ -5,7 +5,8 @@
       "action": "ensure_hq_view",
       "hq_btn": "btn_go_world.png",
       "world_btn": "btn_go_headquarters.png",
-      "note": "Guarantee HQ view before entering the event center — mod_vehicle_rally.json/other FP tasks may leave the game in world view"
+      "verify_retries": 3,
+      "note": "Guarantee HQ view before entering the event center — mod_vehicle_rally.json/other FP tasks may leave the game in world view. Confirmed live 2026-09-25 (age_of_science_error/_2.mp4): when the preceding research task couldn't confirm its own back-out, this call used to fall through to a blind tap_zone guess and proceed anyway, so every chest/claim template check below ran against whatever screen was actually left over and failed across the board. verify_retries taps back and re-verifies instead, and ABORT_TASKs this task if it genuinely can't reach HQ rather than wasting the ~2 minutes of chest-check steps below on an unverified screen"
     },
     {
       "action": "wait",
@@ -155,6 +156,54 @@
     {
       "action": "wait",
       "seconds": 4.0
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest1_already_collected",
+      "set_flag": "fp_chest1_secured",
+      "note": "Chest 1 is secured if it was already collected on a prior pass/day..."
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest1_claimed",
+      "if_not_flag": "fp_chest1_secured",
+      "set_flag": "fp_chest1_secured",
+      "note": "...OR if it was newly claimed this pass (only checked when the step above didn't already secure it, so it never clobbers a True back to False)"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest2_already_collected",
+      "set_flag": "fp_chest2_secured"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest2_claimed",
+      "if_not_flag": "fp_chest2_secured",
+      "set_flag": "fp_chest2_secured"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest3_already_collected",
+      "set_flag": "fp_chest3_secured"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": "fp_chest3_claimed",
+      "if_not_flag": "fp_chest3_secured",
+      "set_flag": "fp_chest3_secured"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "if_flag": ["fp_chest1_secured", "fp_chest2_secured", "fp_chest3_secured"],
+      "set_flag": "fp_all_numbered_chests_claimed",
+      "note": "True only when all 3 numbered (4hr-window) chests are secured by the end of this pass — either already collected before this pass, or newly claimed during it. Placed here (after the medal-chest section, reached by BOTH the fast skip_to_if_flag path above and the full claim-attempt path) so it's never skipped. Root-caused live 2026-09-28 on Prex Farm 2: the previous version only counted a chest 'done' if NEWLY claimed THIS exact pass, so once all 3 were already secured from an earlier pass nothing was ever newly claimed again, the flag could never become true, and hero_progression.json's retry gate (if_not_flag: fp_chest3_claimed) fired every single cycle forever — worse, that old step sat right before the skip_to:25 fast-path jump and got skipped entirely on the exact runs where all chests were already done. The 24hr medal chest is deliberately excluded from this flag — it must never factor into the numbered-chest retry decision"
     },
     {
       "action": "tap_first_found",

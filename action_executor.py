@@ -239,7 +239,30 @@ class ActionExecutor:
             time.sleep(1.0)
             self.bot.launch_app(self._GAME_PACKAGE)
             time.sleep(5.0)
-            self._log("  ✓ Game restarted after frozen-screen detection")
+            # Wait for the game to actually reach HQ/world. Returning after a fixed
+            # 5s let the next step hit a still-loading (blank) screen and trigger
+            # another restart, cascading 7-11 times and killing the load each time.
+            ready = False
+            deadline = time.time() + 120.0
+            while time.time() < deadline:
+                try:
+                    shot = self.bot.screenshot()
+                    if not self.vision.is_blank_screen(shot):
+                        for _nm in ("btn_go_world.png", "btn_go_headquarters.png",
+                                    "btn_go_to_world_view.png", "btn_go_to_world_view_universal.png",
+                                    "btn_go_to_hq_view.png"):
+                            if self.vision.find_template(shot, self._template_path(_nm), threshold=0.8).found:
+                                ready = True
+                                break
+                except Exception:
+                    pass
+                if ready:
+                    break
+                time.sleep(3.0)
+            if ready:
+                self._log("  ✓ Game restarted after frozen-screen detection (HQ/world reached)")
+            else:
+                self._log("  ⚠ Game restarted after frozen-screen detection but HQ/world not seen within 120s")
         except Exception as e:
             self._log(f"  ⚠ Frozen-screen restart failed: {e}")
         return True
@@ -428,6 +451,8 @@ class ActionExecutor:
             "skip_unless_enemy_buster_day": self._skip_unless_enemy_buster_day,
             "record_shield_applied":    self._record_shield_applied,
             "skip_if_shield_active":    self._skip_if_shield_active,
+            "read_shield_time":         self._read_shield_time,
+            "confirm_buff_replace":     self._confirm_buff_replace,
             "skip_if_fp_cycle_current":  self._skip_if_fp_cycle_current,
             "read_fp_schedule":          self._read_fp_schedule,
             "skip_if_fp_event_current":  self._skip_if_fp_event_current,
@@ -1854,6 +1879,16 @@ class ActionExecutor:
             if day_m:
                 date_str = f"{ym_m.group(0)}-{day_m.group(1)}"
 
+        # Fallback: the calendar OCR sometimes drops the day number ('2026-12' with
+        # nothing after it). The time panel also prints the displayed date as
+        # 'YYYY-M-D[Today]'; trust it only when tagged [Today] (that is the server date).
+        if not date_str:
+            today_m = _re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})\s*\[\s*Today', time_raw, _re.I)
+            if today_m:
+                date_str = f"{today_m.group(1)}-{today_m.group(2)}-{today_m.group(3)}"
+                if self.log_callback:
+                    self.log_callback(f"  [{label}] calendar day missing — date '{date_str}' taken from time panel [Today]")
+
         # Accept HH:MM:SS or HH:MM (clean OCR)
         time_m = _re.search(r'(\d{1,2}:\d{2}(?::\d{2})?)', time_raw)
         if time_m:
@@ -1879,16 +1914,6 @@ class ActionExecutor:
                 pass
             full_raw = " ".join(r.text for r in self.vision.read_text(ss, min_confidence=0.3))
             if self.log_callback:
-        # Fallback: the calendar OCR sometimes drops the day number ('2026-12' with
-        # nothing after it). The time panel also prints the displayed date as
-        # 'YYYY-M-D[Today]'; trust it only when tagged [Today] (that is the server date).
-        if not date_str:
-            today_m = _re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})\s*\[\s*Today', time_raw, _re.I)
-            if today_m:
-                date_str = f"{today_m.group(1)}-{today_m.group(2)}-{today_m.group(3)}"
-                if self.log_callback:
-                    self.log_callback(f"  [{label}] calendar day missing — date '{date_str}' taken from time panel [Today]")
-
                 self.log_callback(f"  [{label}] full-screen OCR: '{full_raw}'")
             return self._fail(action,
                 f"{label}: could not parse date/time (cal='{cal_raw}' time='{time_raw}')")
@@ -2133,6 +2158,187 @@ class ActionExecutor:
             return ActionResult(status=ActionStatus.ABORT_TASK, action=action, message=msg)
 
         return self._ok(action, "skip_if_shield_active: no active shield — continuing")
+
+    # ------------------------------------------------------------------
+    # In-game shield status (2026-11-13)
+    # ------------------------------------------------------------------
+
+    def _shield_state_write(self, farm_key: str, remaining_s):
+        """Sync logs/shield_state.json with what the game says (None/0 = not shielded)."""
+        import json as _json
+        from datetime import datetime as _dt, timedelta as _td
+        from pathlib import Path as _Path
+        path = _Path("logs/shield_state.json")
+        state = {}
+        if path.exists():
+            try:
+                state = _json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                state = {}
+        now = _dt.now()
+        if remaining_s and remaining_s > 0:
+            entry = state.get(farm_key, {}) if isinstance(state.get(farm_key), dict) else {}
+            entry.update({"expires_at": (now + _td(seconds=remaining_s)).isoformat(timespec="seconds"),
+                          "verified_in_game_at": now.isoformat(timespec="seconds")})
+            entry.setdefault("shield_type", "unknown")
+            entry.setdefault("applied_at", now.isoformat(timespec="seconds"))
+            state[farm_key] = entry
+        else:
+            entry = state.get(farm_key, {}) if isinstance(state.get(farm_key), dict) else {}
+            entry.update({"expires_at": now.isoformat(timespec="seconds"),
+                          "verified_in_game_at": now.isoformat(timespec="seconds")})
+            state[farm_key] = entry
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_json.dumps(state, indent=2))
+
+    def _close_shield_popup(self):
+        """Close the 'Peace Shield' buff popup and confirm it is gone (BACK alone can leave it up for
+        seconds, and a following tap then just closes it instead of doing its job)."""
+        import time as _time
+        for _i in range(4):
+            try:
+                if _i < 2:
+                    self.bot.press_back()
+                else:
+                    self._do_tap(480, 700)     # empty ground well outside the popup
+            except Exception:
+                pass
+            _time.sleep(1.3)
+            shot = self.bot.screenshot()
+            if not self.vision.find_template(shot, self._template_path("dlg_peace_shield_popup.png"), threshold=0.8).found:
+                return True
+        self._log("  🛡⚠ Peace Shield popup did not close after 4 attempts")
+        return False
+
+    def _read_shield_time(self, action: dict) -> ActionResult:
+        """
+        Read the farm's REAL Peace Shield status from the game and log it.
+
+        Finds the Peace Shield buff icon (top-left, visible in HQ and world view);
+        no icon = NOT SHIELDED. With the icon, taps it, OCRs the 'Buff Duration'
+        timer (HH:MM:SS) and closes the popup with BACK. The result also corrects
+        logs/shield_state.json, so skip_if_shield_active stops trusting stale or
+        false records, and sets flags 'shield_active' / attribute shield_remaining_s.
+
+        Optional:
+          label            - text added to the log line (e.g. "post-check")
+          skip_if_full     - ABORT_TASK when the remaining time is within 30 min of a
+                             fresh shield (24hr: >=23.5h, 8hr: >=7.5h per shield.shield_type),
+                             i.e. replacing it would gain nothing.
+        """
+        import re as _re
+        import time as _time
+        from datetime import datetime as _dt, timedelta as _td
+
+        label = f" [{action['label']}]" if action.get("label") else ""
+        farm_key = str(getattr(self.bot, "port", "default"))
+        icon = None
+        best = 0.0
+        for _try in range(3):          # icon can be mid-animation / popup fading right after load
+            shot = self.bot.screenshot()
+            # The HQ re-themes at night: the buff icon is gold by day, teal at night.
+            for _name, _thr in (("btn_peace_shield_icon.png", 0.8), ("btn_peace_shield_icon_night.png", 0.72)):
+                icon = self.vision.find_template(shot, self._template_path(_name), threshold=_thr)
+                best = max(best, icon.confidence)
+                if icon.found:
+                    break
+            if icon.found:
+                break
+            _time.sleep(1.5)
+
+        if not icon.found:
+            # Only call it "NOT SHIELDED" when we can actually see HQ / the world map; on any other
+            # screen (popup, sub-page, loading) the icon simply isn't visible, so status is unknown.
+            on_map = False
+            for _nm in ("btn_go_world.png", "btn_go_headquarters.png", "btn_warehouse.png"):
+                if self.vision.find_template(shot, self._template_path(_nm), threshold=0.8).found:
+                    on_map = True
+                    break
+            if not on_map:
+                self._flags["shield_active"] = False
+                self.shield_remaining_s = None
+                msg = (f"SHIELD STATUS UNKNOWN{label}: not on HQ/world screen so the buff icon can't be read "
+                       f"(farm:{farm_key}, best match {best:.2f})")
+                self._log(f"  🛡⚠ {msg}")
+                return self._ok(action, msg)
+            self._flags["shield_active"] = False
+            self.shield_remaining_s = 0
+            self._shield_state_write(farm_key, 0)
+            msg = (f"NOT SHIELDED{label}: no Peace Shield buff icon on farm:{farm_key} "
+                   f"(checked in-game, best match {best:.2f})")
+            self._log(f"  🛡⚠ {msg}")
+            return self._ok(action, msg)
+
+        remaining = None
+        raw = ""
+        for _try in range(3):          # popup can be slow to draw / OCR can return nothing once
+            self._do_tap(icon.x, icon.y)
+            _time.sleep(2.0)
+            shot = self.bot.screenshot()
+            try:
+                texts = self.vision.read_text(shot, region=(195, 315, 325, 370), min_confidence=0.2)
+                raw = " ".join(t.text for t in texts)
+                m = _re.search(r"(\d{1,3})\s*[:.;]\s*(\d{2})\s*[:.;]\s*(\d{2})", raw)
+                if m:
+                    remaining = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+                else:
+                    digits = _re.sub(r"\D", "", raw)
+                    if len(digits) == 6:
+                        remaining = int(digits[:2]) * 3600 + int(digits[2:4]) * 60 + int(digits[4:])
+            except Exception as e:
+                raw = f"OCR error: {e}"
+            self._close_shield_popup()
+            if remaining is not None:
+                break
+
+        self._flags["shield_active"] = True
+        self.shield_remaining_s = remaining
+        if remaining is None:
+            msg = f"SHIELDED{label}: Peace Shield icon present on farm:{farm_key} but timer unreadable (OCR: {raw!r})"
+            self._log(f"  🛡 {msg}")
+            return self._ok(action, msg)
+
+        self._shield_state_write(farm_key, remaining)
+        exp = _dt.now() + _td(seconds=remaining)
+        h, rem = divmod(remaining, 3600)
+        msg = f"SHIELDED{label}: {h}h{rem // 60:02d}m remaining, expires {exp:%m-%d %H:%M} (farm:{farm_key}, in-game)"
+        self._log(f"  🛡 {msg}")
+
+        if action.get("skip_if_full"):
+            cfg = self.farm_settings.get("shield", {}) if isinstance(self.farm_settings, dict) else {}
+            st = str(cfg.get("shield_type", "8hr shield")) if isinstance(cfg, dict) else "8hr shield"
+            full_h = 24 if "24" in st else 8
+            if remaining >= (full_h - 0.5) * 3600:
+                skip = f"shield already near full ({h}h{rem // 60:02d}m of {full_h}h) - not replacing"
+                self._log(f"  🛡 [shield] {skip}")
+                return ActionResult(status=ActionStatus.ABORT_TASK, action=action, message=skip)
+        return self._ok(action, msg)
+
+    def _confirm_buff_replace(self, action: dict) -> ActionResult:
+        """
+        If the game shows 'Some Buff activated already. Further activation will replace
+        the current one. Continue?', tap Confirm (the caller already decided replacing
+        is wanted via read_shield_time/skip_if_full). No-op when the dialog isn't up.
+        Matched by template (dialog text crop + Confirm button crop), not OCR.
+        """
+        import time as _time
+        dlg = None
+        for _try in range(3):
+            shot = self.bot.screenshot()
+            dlg = self.vision.find_template(shot, self._template_path("dlg_buff_already_active.png"), threshold=0.8)
+            if dlg.found:
+                break
+            _time.sleep(1.0)
+        if not dlg.found:
+            return self._ok(action, f"confirm_buff_replace: no 'buff already active' dialog (best {dlg.confidence:.2f})")
+        # The two buttons swap colours between appearances (Confirm blue/Cancel orange, or the
+        # reverse) so a button-image template can hit Cancel. Confirm is always the LEFT button:
+        # use a fixed offset from the dialog text (measured on the 540x960 capture).
+        tx, ty = dlg.x - 95, dlg.y + 108
+        self._do_tap(tx, ty)
+        _time.sleep(2.0)
+        self._log("  🛡 existing shield replaced (confirmed 'Some Buff activated already' dialog)")
+        return self._ok(action, "confirmed buff replacement")
 
     def _skip_unless_enemy_buster_day(self, action: dict) -> ActionResult:
         """
@@ -4711,8 +4917,10 @@ class ActionExecutor:
                 return _found_result(matched_template, f"found after scroll {direction}")
 
         msg = f"tap_template_search: none of {templates_to_try} found after full search"
-        if last_ss is not None:
-            self._check_frozen_screen(last_ss, f"tap_template_search: '{template}'")
+        if last_ss is not None and self._check_frozen_screen(last_ss, f"tap_template_search: '{template}'"):
+            # Game was restarted: the rest of this task's steps are stale, abort it.
+            return ActionResult(status=ActionStatus.ABORT_TASK, action=action,
+                                message=f"{msg} — game restarted after frozen screen, aborting task")
         if required:
             self._log(f"  ✗ {msg} — stopping task")
             return ActionResult(status=ActionStatus.ABORT_TASK, action=action, message=f"{msg} — stopping task")

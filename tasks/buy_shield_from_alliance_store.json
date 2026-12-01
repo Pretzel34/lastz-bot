@@ -30,14 +30,15 @@
       "action": "tap_template_from_setting",
       "setting": "shield.shield_type",
       "map": {
-        "8hr shield": "btn_shop_8_hr_shield.png",
-        "24hr shield": "btn_shop_24_hr_shield.png"
+        "8hr shield": "btn_buy_08_shield_modified.png",
+        "24hr shield": "btn_buy_24_shield_modified.png"
       },
       "max_scrolls": 1,
       "wait_seconds": 4.0,
-      "tap_offset_y": 55,
+      "tap_offset_y": 54,
+      "threshold": 0.9,
       "required": false,
-      "note": "Step 5: find the shop card for the shield type selected in farm settings. The icon-only templates avoid the mutable Storage:N text; tap 55px below the icon centre (measured from btn_alliance_store_* captures) so the tap lands on the Storage bar, not the dead inner icon"
+      "note": "Step 5: find the shop card for the shield type selected in farm settings. Store UI changed — the old icon-only btn_shop_*_hr_shield.png templates no longer match, so this now matches the whole card (icon + Stock/Purchase Limit/Sales) and taps 54px below the card centre to land on the card's own Buy bar at the bottom. Raised threshold to 0.9 (default 0.7) — confirmed live 2026-09-25 that most of this template is generic card chrome shared by every item in the store, so a weak/borderline match can land on the WRONG item's card and buy it instead (test_20260925_200129.log: matched at only conf=0.780)"
     },
     {
       "action": "wait",
@@ -45,11 +46,11 @@
     },
     {
       "action": "if_template_tap",
-      "template": "btn_buy_alliance_store.png",
-      "log_success": "Buy button tapped — waiting for purchase confirmation",
-      "log_skip": "Buy button not found — nothing to purchase",
+      "template": "btn_buy_shield_modified.png",
+      "log_success": "Buy confirmation popup tapped — waiting for purchase confirmation",
+      "log_skip": "Buy confirmation popup not found — nothing to purchase",
       "required": false,
-      "note": "Step 7: attempt the buy. Success is confirmed by the congratulations popup below, not by this tap — a tapped buy can still fail (e.g. not enough alliance points)"
+      "note": "Step 7: the card's Buy bar tapped above now opens an additional confirmation popup (new since the store UI change) with its own Buy button — this tap confirms the purchase. Success is confirmed by the congratulations popup below, not by this tap — a tapped buy can still fail (e.g. not enough alliance points)"
     },
     {
       "action": "wait",
@@ -90,6 +91,29 @@
     {
       "action": "wait",
       "seconds": 4.0
+    },
+    {
+      "action": "tap_first_found",
+      "templates": [
+        "btn_back.png",
+        "btn_back_out_of_page.png",
+        "btn_press_back.png"
+      ],
+      "required": false,
+      "log_skip": "No Alliance back button found — already out of the Alliance menu",
+      "note": "2026-10-05: root-caused live (shield_20261005_135427.mp4, t=1:04-1:10) — 'Leave Store' above exits the Shop sub-screen but lands on the Alliance main menu (Wars/Help/Techs/Gifts/...), not HQ/World. First fix attempt (a tap_template_or_zone with a bottom-right fallback zone) was itself wrong: re-verified live (shield_20261005_140200.mp4) that the fallback zone coordinates land on the Alliance screen's own 'Manage' tab, not an exit — the Alliance menu's bottom-right corner isn't the same universal HQ-return icon position used on HQ/World screens, it's that section's own tab bar. This step taps the Alliance menu's actual back arrow (bottom-left) using the same generic back templates already used throughout this codebase, which backs out to World/HQ for real before the universal-HQ step below runs as a safety net."
+    },
+    {
+      "action": "wait",
+      "seconds": 3.0
+    },
+    {
+      "action": "tap_template_or_zone",
+      "template": "btn_go_to_hq_view_universal.png",
+      "x_pct": 90.9,
+      "y_pct": 95.3,
+      "required": false,
+      "note": "Safety net in case the back tap above landed somewhere other than HQ/World directly — same pattern used at the end of enter_bounties.json/collect_building_resource.json/etc. so the task always hands off from a known HQ/World state."
     }
   ]
 }

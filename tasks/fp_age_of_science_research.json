@@ -15,7 +15,8 @@
       "action": "ensure_hq_view",
       "hq_btn": "btn_go_to_world_view.png",
       "world_btn": "btn_go_to_hq_view.png",
-      "note": "research.json's own back-out can leave the tech-tree view one layer deep (e.g. an ally-assist confirmation eats the back tap) — confirm we're actually back at HQ before looking for the research icon/speed-up below, or everything after this silently no-ops against the wrong screen"
+      "verify_retries": 3,
+      "note": "research.json's own back-out can leave the tech-tree view one layer deep (e.g. an ally-assist confirmation eats the back tap, or the OCR-based research-selection step never found anything to tap) — confirm we're actually back at HQ before looking for the research icon/speed-up below. Confirmed live 2026-09-25 (age_of_science_error/_2.mp4 + test logs): without verify_retries this fell through to the old blind tap_zone guess and declared success regardless, so fp_reward_collection.json ran next against whatever screen was actually left over. verify_retries repeatedly taps back and re-checks instead, and ABORT_TASKs the rest of this task if it genuinely can't recover — no point running the speed-up/exit-purchase steps below against an unverified screen"
     },
     {
       "action": "wait",

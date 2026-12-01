@@ -111,8 +111,38 @@
     {
       "action": "tap_ocr_pattern",
       "ocr_pattern": "\\d+\\s*/\\s*\\d+",
+      "min_confidence": 0.15,
       "required": false,
-      "note": "Tap the first available research showing a {number}/{number} progress count"
+      "set_flag": "research_progress_tapped",
+      "note": "Tap the first available research showing a {number}/{number} progress count. Root-caused live 2026-09-25 via tap_ocr_pattern's own ocr_miss_*.json debug dumps: the progress badge (e.g. '6/10', misread as '46/10') IS detected on the real screenshot every time, consistently at ~0.20 confidence — below the 0.3 default floor, so it was filtered out before the regex ever saw it. min_confidence 0.15 lets it through with margin; the misread digits don't matter since the regex only needs digit/digit either side of the slash. Retries below are kept as a safety net for a genuinely slow-loading category tree, not the actual fix"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0,
+      "if_not_flag": "research_progress_tapped"
+    },
+    {
+      "action": "tap_ocr_pattern",
+      "ocr_pattern": "\\d+\\s*/\\s*\\d+",
+      "min_confidence": 0.15,
+      "required": false,
+      "if_not_flag": "research_progress_tapped",
+      "set_flag": "research_progress_tapped",
+      "note": "Retry 1 — in case the category tree was still loading"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0,
+      "if_not_flag": "research_progress_tapped"
+    },
+    {
+      "action": "tap_ocr_pattern",
+      "ocr_pattern": "\\d+\\s*/\\s*\\d+",
+      "min_confidence": 0.15,
+      "required": false,
+      "if_not_flag": "research_progress_tapped",
+      "set_flag": "research_progress_tapped",
+      "note": "Retry 2 — last attempt before giving up on this pass"
     },
     {
       "action": "wait",
@@ -127,6 +157,62 @@
     {
       "action": "wait",
       "seconds": 3.0
+    },
+    {
+      "action": "skip_to_unless_setting",
+      "setting": "research.replenish_resources",
+      "skip_to": 28,
+      "note": "Starting research can trigger a resource/'Get More' upsell popup because there aren't enough resources to start it. If 'Replenish Resources' is unchecked in Research farm settings, skip straight to just closing the popup below (old behavior). If checked, fall through into actually replenishing so the research starts for real instead of being abandoned"
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_replenish_all.png",
+      "required": false,
+      "note": "Replenish Resources is checked — buy/use whatever the popup needs instead of closing it"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_don't_remind.png",
+      "required": false,
+      "note": "Dismiss the 'don't remind me again' style confirmation if it appears — not guaranteed every time"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_confirm.png",
+      "required": false,
+      "note": "Confirm the replenish"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_research_start.png",
+      "required": false,
+      "note": "Resources replenished — start the research again, this time it should go through without the upsell popup reappearing"
+    },
+    {
+      "action": "wait",
+      "seconds": 3.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_exit_purchase.png",
+      "required": false,
+      "note": "Starting research can trigger a resource/'Get More' upsell popup (Zents purchases, 'Replenish All', etc.) with its own X-close button — close it before the ally-assist check and back-out below. Confirmed live 2026-09-25 (age_of_science_error_3.mp4 + test log): none of the usual back-button templates fit this popup well (all scored a borderline 0.6-0.77), so the wrong one got tapped, the popup was never actually closed, and ensure_hq_view's verify_retries burned through without ever reaching a recognizable screen. Same template already handles this popup type reliably later in fp_age_of_science_research.json's tail. This step (and everything above it back to skip_to_unless_setting) is skipped when Replenish Resources is checked and the branch above already handled it"
+    },
+    {
+      "action": "wait",
+      "seconds": 2.0
     },
     {
       "action": "if_template_tap",

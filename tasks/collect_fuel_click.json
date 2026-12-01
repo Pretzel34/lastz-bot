@@ -1,0 +1,21 @@
+{
+  "name": "collect_fuel_click",
+  "actions": [
+    {
+      "action": "tap_first_found",
+      "templates": [
+        "btn_collect_fuel.png",
+        "btn_collect_fuel_1.png",
+        "btn_collect_fuel_2.png",
+        "btn_collect_fuel_alt.png",
+        "btn_fuel_alt_1.png"
+      ],
+      "abort_task_if_not_found": true,
+      "log_skip": "Fuel not found or collected"
+    },
+    {
+      "action": "wait",
+      "seconds": 2.0
+    }
+  ]
+}

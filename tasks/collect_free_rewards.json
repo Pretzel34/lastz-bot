@@ -22,7 +22,7 @@
       "template": "btn_collect_freebies_top_right.png",
       "timeout": 10,
       "skip_task_if_not_found": true,
-      "log_skip": "Freebies panel not available — skipping",
+      "log_skip": "Freebies panel not available \u00e2\u20ac\u201d skipping",
       "note": "Open freebies panel"
     },
     {
@@ -49,7 +49,7 @@
     {
       "action": "check_claimed",
       "claimed_template": "btn_claimed_reward.png",
-      "claimed_message": "Free Rewards already claimed — skipping",
+      "claimed_message": "Free Rewards already claimed \u00e2\u20ac\u201d skipping",
       "note": "If daily freebies not found, check if already claimed"
     },
     {
@@ -97,6 +97,11 @@
     {
       "action": "mark_done_today",
       "task_key": "collect_free_rewards"
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_back_out_of_page.png",
+      "required": false
     }
   ]
 }

@@ -14,14 +14,14 @@
     {
       "action": "run_task",
       "task": "fp_age_of_science_research.json",
-      "if_not_flag": ["fp_chest1_claimed", "fp_chest2_claimed", "fp_chest3_claimed"],
-      "note": "No chest was claimed on the first pass — run another research/speed-up pass before trying collection again"
+      "if_not_flag": "fp_all_numbered_chests_claimed",
+      "note": "Run another research/speed-up pass unless all 3 numbered chests are already claimed. Fixed 2026-09-25 — this used to gate on if_not_flag over the 3 individual chest flags, which skips as soon as ANY one chest is claimed, wrongly cancelling the retry on a partial claim (e.g. only chest 1, confirmed live via test_20260925_205224.log) and leaving chests 2/3 unclaimed for the rest of the day"
     },
     {
       "action": "run_task",
       "task": "fp_reward_collection.json",
-      "if_not_flag": ["fp_chest1_claimed", "fp_chest2_claimed", "fp_chest3_claimed"],
-      "note": "Retry collection after the extra research pass above — medal chest (24hr) is untouched by this retry, only chests 1-3 (4hr window) gate it"
+      "if_not_flag": "fp_all_numbered_chests_claimed",
+      "note": "Retry collection after the extra research pass above — medal chest (24hr) is untouched by this retry, only chests 1-3 (4hr window) gate it. Fixed 2026-09-25 — see the run_task note above for why this is a single derived flag now, not the 3-flag list"
     }
   ]
 }

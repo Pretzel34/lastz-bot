@@ -8,11 +8,38 @@
     {
       "action": "if_template_tap",
       "template": "btn_warehouse.png",
-      "required": false
+      "required": false,
+      "set_flag": "warehouse_opened"
+    },
+    {
+      "action": "wait",
+      "seconds": 2.0,
+      "if_not_flag": "warehouse_opened"
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_warehouse.png",
+      "required": false,
+      "if_not_flag": "warehouse_opened",
+      "set_flag": "warehouse_opened",
+      "note": "2026-10-05: root-caused live (test_20261005_141204_scripted.log, shield_20261005_141204.mp4) — this exact icon scored conf=0.373 and was skipped on the first attempt, then re-tested seconds later with vision.find_template directly against the same live screenshot and scored 0.994 (clean match, correct position) — a transient animation/redraw blip at the moment of that one screenshot, not a missing or stale icon. Same class of flakiness independently confirmed twice more in this exact shield flow the same session (btn_buy_24_shield_modified.png: 0.748 live vs 0.968/0.918 on retest; btn_go_to_diamond_shop.png: 0.754 live vs 0.957 on retest) — not a coincidence, a real pattern on this screen set. This is the one single-shot step in the chain with no existing fallback: missing it here skips opening the warehouse entirely, which cascades into failing every step after it (the shield-type search below has nothing to find without this tap). A one-time retry after a short settle wait is the smallest fix that covers the blip without weakening the match threshold or guessing at a template recapture that direct testing shows isn't needed."
     },
     {
       "action": "wait",
       "seconds": 4.0
+    },
+    {
+      "action": "if_template_found",
+      "template": "hdr_warehouse_title.png",
+      "skip_task_if_not_found": true,
+      "log_found": "Warehouse screen is open",
+      "log_skip": "Warehouse screen did NOT open - aborting shield flow (no scrolling, no purchase). SHIELD STATUS UNVERIFIED",
+      "note": "2026-11-13: the warehouse_opened flag only meant 'the icon tap was found'; a tap that didn't open the screen let the search swipe the HQ map and then fall through to a 2,000-diamond purchase. This verifies the screen really opened."
+    },
+    {
+      "action": "wait",
+      "seconds": 0.1,
+      "set_flag": "warehouse_ready"
     },
     {
       "action": "tap_template_from_setting",
@@ -21,11 +48,12 @@
         "8hr shield": "btn_8_hr_shield.png",
         "24hr shield": "btn_24_hr_shield.png"
       },
-      "max_scrolls": 1,
+      "max_scrolls": 6,
       "wait_seconds": 4.0,
       "required": false,
       "set_flag": "shield_found",
-      "note": "Tap the shield type selected in farm settings; if not visible, scroll down, wait 4s, and look again. Flags whether a shield was found in the warehouse."
+      "note": "Tap the shield type selected in farm settings; if not visible, scroll down, wait 4s, and look again. Flags whether a shield was found in the warehouse. 2026-11-13: max_scrolls 1->6 - the warehouse list can open at the top (only remembers scroll position sometimes); with one scroll the shield was missed and the flow fell through to a 2,000-diamond purchase while a shield sat unused in the warehouse.",
+      "if_flag": "warehouse_ready"
     },
     {
       "action": "wait",
@@ -37,7 +65,17 @@
       "set_flag": "shield_applied",
       "log_success": "Shield applied",
       "log_skip": "Use button not found — shield not applied",
-      "required": false
+      "required": false,
+      "if_flag": "shield_found"
+    },
+    {
+      "action": "confirm_buff_replace",
+      "if_flag": "shield_found",
+      "note": "2026-11-13: if a shield is already active the game asks 'Some Buff activated already. Further activation will replace the current one. Continue?'. read_shield_time/skip_if_full already decided replacing is wanted, so confirm; no-op when the dialog isn't shown."
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
     },
     {
       "action": "record_shield_applied",

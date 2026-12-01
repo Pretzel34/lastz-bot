@@ -5,7 +5,9 @@
       "action": "ensure_hq_view",
       "hq_btn": "btn_go_world.png",
       "world_btn": "btn_go_headquarters.png",
-      "note": "Guarantee HQ view before anything else"
+      "back_btn": "btn_press_back.png",
+      "verify_retries": 5,
+      "note": "Guarantee HQ view before anything else \u2014 if neither view can be confirmed, tap back up to 5x rather than guessing; abandons the task (ABORT_TASK) if HQ still can't be verified"
     },
     {
       "action": "wait",
@@ -15,7 +17,7 @@
       "action": "if_template_tap",
       "template": "btn_go_world.png",
       "required": false,
-      "note": "Nav to world view — first half of the center-camera round trip"
+      "note": "Nav to world view \u2014 first half of the center-camera round trip"
     },
     {
       "action": "wait",
@@ -25,7 +27,7 @@
       "action": "if_template_tap",
       "template": "btn_go_headquarters.png",
       "required": false,
-      "note": "Back to HQ view, now centered — do this before any scroll-based search below"
+      "note": "Back to HQ view, now centered \u2014 do this before any scroll-based search below"
     },
     {
       "action": "wait",
@@ -36,7 +38,7 @@
       "template": "btn_assaulter_camp.png",
       "fallback_template": "btn_assaulter_camp_alt.png",
       "required": false,
-      "note": "Always attempted regardless of train_troops.enable_assaulter — this is the army_expansion FP flow's final step, assumed to want all 3 types started regardless of the farm's regular train_troops settings"
+      "note": "Always attempted regardless of train_troops.enable_assaulter \u2014 this is the army_expansion FP flow's final step, assumed to want all 3 types started regardless of the farm's regular train_troops settings"
     },
     {
       "action": "wait",
@@ -52,11 +54,11 @@
       ],
       "required": false,
       "skip_to_on_found": 17,
-      "note": "Icon that opens the Assaulter training tab (also accepts the Rider/Shooter icon as a fallback) — found means Assaulter is fully located and entered, jump straight to tier selection"
+      "note": "Icon that opens the Assaulter training tab (also accepts the Rider/Shooter icon as a fallback) \u2014 found means Assaulter is fully located and entered, jump straight to tier selection"
     },
     {
       "action": "scroll_down",
-      "note": "None of the 3 training icons found on the first check — scroll down once and retry before giving up on this building"
+      "note": "None of the 3 training icons found on the first check \u2014 scroll down once and retry before giving up on this building"
     },
     {
       "action": "wait",
@@ -77,7 +79,7 @@
       "action": "if_template_tap",
       "template": "btn_go_world.png",
       "required": false,
-      "note": "Still not found after scrolling — recenter camera before the Rider search."
+      "note": "Still not found after scrolling \u2014 recenter camera before the Rider search."
     },
     {
       "action": "wait",
@@ -103,7 +105,7 @@
       "required": false,
       "threshold": 0.9,
       "scroll_y_pct": 81,
-      "note": "Always selects the highest currently-unlocked Assaulter tier, independent of train_troops.assaulter_level — no skip_to here, falls straight into starting training below."
+      "note": "Always selects the highest currently-unlocked Assaulter tier, independent of train_troops.assaulter_level \u2014 no skip_to here, falls straight into starting training below."
     },
     {
       "action": "wait",
@@ -114,32 +116,19 @@
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
       "required": false,
-      "note": "First attempt. Not found here just means troops are already training — not an error."
+      "note": "First attempt. Not found here just means troops are already training \u2014 not an error."
     },
     {
       "action": "wait",
       "seconds": 4.0
     },
     {
-      "action": "if_template_tap",
-      "template": "btn_start_train_troops.png",
-      "required": false,
-      "note": "Second attempt — same template, checked again after the wait above. Deliberately NO speed-up/collect here — this step only starts training, on purpose, so speed-ups stay saved for the next FP event."
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_world.png",
-      "required": false,
-      "note": "Recenter before the Rider search."
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_headquarters.png",
-      "required": false
+      "action": "ensure_hq_view",
+      "hq_btn": "btn_go_world.png",
+      "world_btn": "btn_go_headquarters.png",
+      "back_btn": "btn_press_back.png",
+      "verify_retries": 5,
+      "note": "Recenter before the Rider search. Verified back-out-and-confirm instead of a single back tap + blind recenter -- one back-tap alone was often only closing the tier-select panel and leaving the camp screen open, so the unverified recenter attempts kept failing and burning 30s in a blind camp search. Aborts the task if HQ/world still can't be confirmed after 5 back-taps."
     },
     {
       "action": "wait",
@@ -164,12 +153,12 @@
         "btn_train_shooter_icon.png"
       ],
       "required": false,
-      "skip_to_on_found": 36,
+      "skip_to_on_found": 33,
       "note": "Icon that opens the Rider training tab (also accepts Assaulter/Shooter as fallback)"
     },
     {
       "action": "scroll_down",
-      "note": "None of the 3 training icons found on the first check — scroll down once and retry"
+      "note": "None of the 3 training icons found on the first check \u2014 scroll down once and retry"
     },
     {
       "action": "wait",
@@ -183,14 +172,14 @@
         "btn_train_shooter_icon.png"
       ],
       "required": false,
-      "skip_to_on_found": 36,
+      "skip_to_on_found": 33,
       "note": "Retry the same check after one scroll down"
     },
     {
       "action": "if_template_tap",
       "template": "btn_go_world.png",
       "required": false,
-      "note": "Still not found after scrolling — recenter camera before the Shooter search, same as after Assaulter above"
+      "note": "Still not found after scrolling \u2014 recenter camera before the Shooter search, same as after Assaulter above"
     },
     {
       "action": "wait",
@@ -227,32 +216,19 @@
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
       "required": false,
-      "note": "First attempt. Not found here just means troops are already training — not an error."
+      "note": "First attempt. Not found here just means troops are already training \u2014 not an error."
     },
     {
       "action": "wait",
       "seconds": 4.0
     },
     {
-      "action": "if_template_tap",
-      "template": "btn_start_train_troops.png",
-      "required": false,
-      "note": "Second attempt — same template, checked again after the wait above. Deliberately NO speed-up/collect here — this step only starts training, on purpose, so speed-ups stay saved for the next FP event."
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_world.png",
-      "required": false,
-      "note": "Recenter before the Shooter search."
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_headquarters.png",
-      "required": false
+      "action": "ensure_hq_view",
+      "hq_btn": "btn_go_world.png",
+      "world_btn": "btn_go_headquarters.png",
+      "back_btn": "btn_press_back.png",
+      "verify_retries": 5,
+      "note": "Recenter before the Shooter search. Verified back-out-and-confirm instead of a single back tap + blind recenter -- one back-tap alone was often only closing the tier-select panel and leaving the camp screen open, so the unverified recenter attempts kept failing and burning 30s in a blind camp search. Aborts the task if HQ/world still can't be confirmed after 5 back-taps."
     },
     {
       "action": "wait",
@@ -263,7 +239,7 @@
       "template": "btn_shooter_camp.png",
       "fallback_template": "btn_shooter_camp_alt.png",
       "required": false,
-      "note": "Always attempted regardless of train_troops.enable_shooter — last priority type"
+      "note": "Always attempted regardless of train_troops.enable_shooter \u2014 last priority type"
     },
     {
       "action": "wait",
@@ -277,12 +253,12 @@
         "btn_train_rider_icon.png"
       ],
       "required": false,
-      "skip_to_on_found": 51,
+      "skip_to_on_found": 45,
       "note": "Icon that opens the Shooter training tab (also accepts Assaulter/Rider as fallback)"
     },
     {
       "action": "scroll_down",
-      "note": "None of the 3 training icons found on the first check — scroll down once and retry"
+      "note": "None of the 3 training icons found on the first check \u2014 scroll down once and retry"
     },
     {
       "action": "wait",
@@ -296,8 +272,8 @@
         "btn_train_rider_icon.png"
       ],
       "required": false,
-      "skip_to_on_found": 51,
-      "note": "Retry after one scroll down. If STILL not found, nothing was located for any of the 3 types — end the task here.",
+      "skip_to_on_found": 45,
+      "note": "Retry after one scroll down. If STILL not found, nothing was located for any of the 3 types \u2014 end the task here.",
       "skip_task_if_not_found": true
     },
     {
@@ -322,17 +298,11 @@
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
       "required": false,
-      "note": "First attempt. Not found here just means troops are already training — not an error."
+      "note": "First attempt. Not found here just means troops are already training \u2014 not an error."
     },
     {
       "action": "wait",
       "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_start_train_troops.png",
-      "required": false,
-      "note": "Second attempt — same template, checked again after the wait above. Deliberately NO speed-up/collect here — this step only starts training, on purpose, so speed-ups stay saved for the next FP event."
     }
   ]
 }

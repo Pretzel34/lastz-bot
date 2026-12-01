@@ -6,14 +6,89 @@
       "seconds": 4.0
     },
     {
-      "action": "skip_if_shield_active",
-      "note": "A previously applied shield is still running — no need to shield (or buy) again"
-    },
-    {
       "action": "skip_unless_enemy_buster_day",
       "setting": "shield.only_on_buster_day",
       "buster_day": 6,
       "note": "If 'Only Shield On Enemy Buster Day' is enabled, abort unless the tracked server day is 6"
+    },
+    {
+      "action": "loop_until_template",
+      "any_of": [
+        "btn_warehouse.png"
+      ],
+      "max_iterations": 8,
+      "on_each": [
+        {
+          "action": "if_template_tap",
+          "template": "btn_close_update_tips.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_finish_congrats.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_close.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_opening_click_away.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_additional_click_away.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_dismiss_ad_1.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_alliance_victory.png",
+          "required": false
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_ad_close.png",
+          "required": false
+        },
+        {
+          "action": "tap_first_found",
+          "templates": [
+            "btn_hero_back.png",
+            "btn_back.png",
+            "btn_back_out_of_page.png",
+            "btn_press_back.png"
+          ],
+          "required": false,
+          "note": "Backs out of event sub-pages (e.g. Champion Duel 'Match Info') that popup-dismiss taps can land on. Only runs while the Warehouse icon is hidden, so it never backs out of a clear HQ."
+        },
+        {
+          "action": "wait",
+          "seconds": 3.0
+        }
+      ],
+      "note": "2026-11-13: post-login popups (Congratulations rewards, Champion Duel event, update tips) cover HQ and hide the Warehouse icon (scored ~0.35-0.43 live, 0.97+ when clear), which silently broke the 2026-11-13 pre-buster pass on every farm. Dismiss known popups until the Warehouse icon is visible."
+    },
+    {
+      "action": "if_template_found",
+      "template": "btn_warehouse.png",
+      "skip_task_if_not_found": true,
+      "log_found": "HQ clear - Warehouse icon visible, continuing shield flow",
+      "log_skip": "Warehouse icon not visible (popup still covering HQ, or not in-game) - aborting shield flow without buying anything. SHIELD STATUS UNVERIFIED - farm may be UNSHIELDED",
+      "note": "Hard gate: never buy or use a shield blind. Aborting here also prevents the diamond purchase."
+    },
+    {
+      "action": "read_shield_time",
+      "label": "pre-check",
+      "skip_if_full": true,
+      "note": "2026-11-13: reads the real Peace Shield timer from the game (tap the buff icon, OCR 'Buff Duration'), logs SHIELDED/NOT SHIELDED, corrects logs/shield_state.json, and aborts when a fresh shield would add <30 min. Replaces the state-file-only skip_if_shield_active, which trusted stale/false records."
     },
     {
       "action": "run_task",
@@ -26,21 +101,35 @@
       "setting": "shield.buy_from_alliance_store",
       "if_not_flag": "shield_found",
       "contain_abort": true,
-      "note": "No shield in the warehouse — buy one from the alliance store if enabled"
+      "note": "No shield in the warehouse — buy one from the alliance store if enabled 2026-11-13: also requires warehouse_opened so a blind/failed warehouse step can never trigger a purchase.",
+      "if_flag": "warehouse_ready"
     },
     {
       "action": "run_task",
       "task": "buy_shield_using_diamonds.json",
       "setting": "shield.buy_using_diamonds",
-      "if_not_flag": ["shield_found", "shield_purchased"],
+      "if_not_flag": [
+        "shield_found",
+        "shield_purchased"
+      ],
       "contain_abort": true,
-      "note": "Still no shield and the alliance store didn't buy one — buy with diamonds if enabled"
+      "note": "Still no shield and the alliance store didn't buy one — buy with diamonds if enabled 2026-11-13: also requires warehouse_opened so a blind/failed warehouse step can never trigger a purchase.",
+      "if_flag": "warehouse_ready"
     },
     {
       "action": "run_task",
       "task": "use_shield_from_warehouse.json",
       "if_flag": "shield_purchased",
       "note": "A shield was purchased — go back to the warehouse and apply it"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "read_shield_time",
+      "label": "post-check",
+      "note": "Final truth check: logs 'NOT SHIELDED [post-check]' if the flow ended without a shield so it is visible in the log."
     }
   ]
 }

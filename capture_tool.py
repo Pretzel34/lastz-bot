@@ -42,6 +42,13 @@ try:
 except ImportError:
     RECORDING_AVAILABLE = False
 
+from paths import get_farms_path
+
+try:
+    from gui import TASK_CATEGORIES
+except ImportError:
+    TASK_CATEGORIES = []
+
 ctk.set_appearance_mode("dark")
 
 C = {
@@ -84,6 +91,7 @@ class CaptureTool(ctk.CTk):
         # Connection
         self.bot: ADBWrapper = None
         self.port = 21503
+        self._instances: list[dict] = []
 
         # Screenshot state
         self.screenshot: Image.Image = None
@@ -126,29 +134,51 @@ class CaptureTool(ctk.CTk):
         self._load_settings()
 
         self._build_ui()
-        threading.Thread(target=self._connect, daemon=True).start()
+        threading.Thread(target=self._startup, daemon=True).start()
 
-    def _load_settings(self):
-        """Read farms.json and sync port, vision confidence, and farm settings with the GUI."""
+    def _load_settings(self, port=None):
+        """Read farms.json and sync port, vision confidence, and farm settings with the GUI.
+
+        If `port` is given (after connecting), load the farm matching that instance so
+        task-specific actions use that account's settings; otherwise fall back to the
+        first enabled farm. ALL task categories are loaded (trucks, bounties, research,
+        etc.) so actions like check_truck_quality behave exactly as they do in the GUI.
+        """
         try:
             import json as _json
-            with open("farms.json") as f:
+            with open(get_farms_path(), encoding="utf-8") as f:
                 data = _json.load(f)
             bot_settings = data.get("bot_settings", {})
             self._vision_confidence = float(bot_settings.get("vision_confidence", 0.8))
-            self._emulator_type = bot_settings.get("emulator", "MEmu")
-            # Use the first enabled farm's port and task settings as defaults
-            for farm in data.get("farms", []):
-                if farm.get("enabled", False):
-                    self.port = int(farm.get("port", self.port))
-                    tasks = farm.get("tasks", {})
-                    self._farm_settings = {
-                        "rally":    tasks.get("rally",    {}),
-                        "gathering": tasks.get("gathering", {}),
-                    }
-                    rally = tasks.get("rally", {})
-                    self._boomer_level = int(rally.get("boomer_level", self._boomer_level))
-                    break
+            self._emulator_type = bot_settings.get("emulator", self._emulator_type)
+
+            farms = data.get("farms", [])
+            chosen = None
+            if port is not None:
+                chosen = next((fm for fm in farms
+                               if int(fm.get("port", -1)) == int(port)), None)
+            if chosen is None:
+                chosen = next((fm for fm in farms if fm.get("enabled", False)), None)
+            if chosen is None and farms:
+                chosen = farms[0]
+
+            if chosen:
+                if port is None:
+                    self.port = int(chosen.get("port", self.port))
+                tasks = chosen.get("tasks", {})
+                # Load every task category so task-specific actions match the GUI
+                self._farm_settings = {k: dict(v) for k, v in tasks.items()
+                                       if isinstance(v, dict)}
+                # Fill in schema defaults for any settings this farm never had saved
+                # (e.g. an unconfigured/scratch farm) — mirrors the fallback the GUI's
+                # settings panel already shows, so test runs behave the same way.
+                for cat in TASK_CATEGORIES:
+                    cat_settings = self._farm_settings.setdefault(cat["key"], {})
+                    for setting in cat["settings"]:
+                        cat_settings.setdefault(setting["key"], setting["default"])
+                rally = tasks.get("rally", {})
+                self._boomer_level = int(rally.get("boomer_level", self._boomer_level))
+                self._loaded_farm_name = chosen.get("name", "?")
         except Exception:
             pass
 
@@ -166,22 +196,42 @@ class CaptureTool(ctk.CTk):
         self._build_right_panel(body)
 
     def _build_topbar(self):
-        top = ctk.CTkFrame(self, fg_color=C["panel"], corner_radius=0, height=50)
-        top.pack(fill="x")
-        top.pack_propagate(False)
+        outer = tk.Frame(self, bg=C["panel"], height=50)
+        outer.pack(fill="x")
+        outer.pack_propagate(False)
+
+        _canvas = tk.Canvas(outer, bg=C["panel"], highlightthickness=0)
+        _canvas.pack(fill="both", expand=True)
+
+        top = tk.Frame(_canvas, bg=C["panel"])
+        _cwin = _canvas.create_window(0, 0, anchor="nw", window=top)
+
+        # Keep canvas window height pinned to canvas height so it never collapses
+        _canvas.bind("<Configure>", lambda e: (
+            _canvas.itemconfig(_cwin, height=e.height),
+            _canvas.configure(scrollregion=_canvas.bbox("all")),
+        ))
+        top.bind("<Configure>", lambda e: _canvas.configure(
+            scrollregion=_canvas.bbox("all")))
+
+        def _on_hscroll(e):
+            _canvas.xview_scroll(int(-1 * (e.delta / 120)), "units")
+        _canvas.bind("<MouseWheel>", _on_hscroll)
 
         ctk.CTkLabel(top, text="⚡ Capture Tool",
                      font=("Segoe UI Black", 13),
                      text_color=C["accent"]).pack(side="left", padx=16, pady=12)
 
-        ctk.CTkLabel(top, text="Port:", font=FS,
+        ctk.CTkLabel(top, text="Instance:", font=FS,
                      text_color=C["text2"]).pack(side="left", padx=(20, 4))
-        self.port_entry = ctk.CTkEntry(top, width=75, font=FM,
-                                        fg_color=C["panel2"],
-                                        border_color=C["border"],
-                                        text_color=C["text"])
-        self.port_entry.insert(0, str(self.port))
-        self.port_entry.pack(side="left", pady=12)
+        self.instance_combo = ctk.CTkComboBox(
+            top, values=["Scanning..."], width=210, font=FM,
+            fg_color=C["panel2"], border_color=C["border"], text_color=C["text"],
+            button_color=C["border"], dropdown_fg_color=C["panel2"],
+        )
+        self.instance_combo.set("Scanning...")
+        self.instance_combo.pack(side="left", pady=12)
+        self._topbtn(top, "↺", self._refresh_instances, C["panel2"])
 
         ctk.CTkLabel(top, text="Boomer Lvl:", font=FS,
                      text_color=C["text2"]).pack(side="left", padx=(12, 4))
@@ -243,6 +293,15 @@ class CaptureTool(ctk.CTk):
         self.run_status = ctk.CTkLabel(top, text="",
                                         font=FM, text_color=C["text3"])
         self.run_status.pack(side="right", padx=16)
+
+        def _bind_hscroll(w):
+            try:
+                w.bind("<MouseWheel>", _on_hscroll, add="+")
+            except Exception:
+                pass
+            for ch in w.winfo_children():
+                _bind_hscroll(ch)
+        self.after(200, lambda: _bind_hscroll(top))
 
     def _topbtn(self, parent, text, cmd, color=None):
         return ctk.CTkButton(
@@ -415,11 +474,82 @@ class CaptureTool(ctk.CTk):
     # Connection
     # ══════════════════════════════════════════════════════════════════════
 
-    def _connect(self):
+    def _startup(self):
+        """Background thread: scan for running instances then auto-connect."""
+        instances = self._scan_instances_sync()
+        self._instances = instances
+        labels = [i["label"] for i in instances] if instances else ["No instances found"]
+
+        selected_label = labels[0] if labels else "No instances found"
+        if instances:
+            for inst in instances:
+                if inst["port"] == self.port:
+                    selected_label = inst["label"]
+                    break
+
+        def _update():
+            self.instance_combo.configure(values=labels)
+            self.instance_combo.set(selected_label)
+        self.after(0, _update)
+
+        if instances:
+            time.sleep(0.05)
+            self._connect()
+
+    def _scan_instances_sync(self) -> list[dict]:
+        """Scan all emulator types for running instances. Returns list of instance dicts."""
+        instances = []
         try:
-            port = int(self.port_entry.get())
-        except ValueError:
-            port = 21503
+            from launcher import EMULATOR_PROFILES, EmulatorLauncher, find_emulator_install
+            for emu_type in EMULATOR_PROFILES:
+                install_path = find_emulator_install(emu_type)
+                if not install_path:
+                    continue
+                try:
+                    launcher = EmulatorLauncher(
+                        emulator_type=emu_type, install_path=install_path)
+                    for cli_idx, port in launcher.find_running_instances():
+                        label = f"{emu_type} #{cli_idx + 1}  (port {port})"
+                        instances.append({
+                            "label": label,
+                            "port": port,
+                            "emulator_type": emu_type,
+                        })
+                except Exception:
+                    continue
+        except ImportError:
+            pass
+        return instances
+
+    def _refresh_instances(self):
+        """Re-scan for running instances and repopulate the dropdown."""
+        self.instance_combo.configure(values=["Scanning..."])
+        self.instance_combo.set("Scanning...")
+        def _do():
+            instances = self._scan_instances_sync()
+            self._instances = instances
+            labels = [i["label"] for i in instances] if instances else ["No instances found"]
+            def _update():
+                self.instance_combo.configure(values=labels)
+                self.instance_combo.set(labels[0] if labels else "No instances found")
+            self.after(0, _update)
+        threading.Thread(target=_do, daemon=True).start()
+
+    def _connect(self):
+        selected = self.instance_combo.get()
+        inst = next((i for i in self._instances if i["label"] == selected), None)
+        if inst:
+            port = inst["port"]
+            self._emulator_type = inst["emulator_type"]
+            self.after(0, lambda e=inst["emulator_type"]: self.emulator_combo.set(e))
+        else:
+            # Fallback: extract a port number from whatever text is in the combo
+            import re
+            m = re.search(r'\b(\d{4,5})\b', selected)
+            if not m:
+                self._set_status("● No instance selected", C["red"])
+                return
+            port = int(m.group(1))
         self.port = port
 
         if not ADB_AVAILABLE:
@@ -430,21 +560,24 @@ class CaptureTool(ctk.CTk):
         bot = ADBWrapper(port=port)
         if bot.connect():
             self.bot = bot
-            # Auto-detect emulator type from port range
-            try:
-                from launcher import EMULATOR_PROFILES
-                for emu, prof in EMULATOR_PROFILES.items():
-                    base = prof["port_base"]
-                    step = prof["port_step"]
-                    if (port - base) >= 0 and (port - base) % step == 0:
-                        self._emulator_type = emu
-                        self.after(0, lambda e=emu: self.emulator_combo.set(e))
-                        break
-            except Exception:
-                pass
             self._set_status(
                 f"● {bot.info.model}  {bot.info.screen_width}×{bot.info.screen_height}",
                 C["green"])
+            # Load the farm settings for THIS instance so task-specific actions
+            # (trucks, bounties, ...) use the right account's config when testing.
+            self._load_settings(port=port)
+            def _sync_settings_ui():
+                try:
+                    self.boomer_level_entry.delete(0, "end")
+                    self.boomer_level_entry.insert(0, str(self._boomer_level))
+                except Exception:
+                    pass
+                trucks = self._farm_settings.get("trucks", {})
+                self._tlog(
+                    f"Loaded farm '{getattr(self, '_loaded_farm_name', '?')}' settings "
+                    f"(trucks.enabled={trucks.get('enabled', False)}, "
+                    f"allowed={trucks.get('allowed_trucks', 'All')})", "info")
+            self.after(0, _sync_settings_ui)
             self.after(0, self._take_screenshot)
         else:
             self._set_status("● Connection failed", C["red"])
@@ -592,7 +725,8 @@ class CaptureTool(ctk.CTk):
             name += ".png"
 
         save_path = self.template_dir / name
-        if save_path.exists():
+        is_new = not save_path.exists()
+        if not is_new:
             if not messagebox.askyesno(
                 "Template Already Exists",
                 f"'{name}' already exists in templates.\nOverwrite it?"
@@ -627,7 +761,17 @@ class CaptureTool(ctk.CTk):
         )
 
         self._tlog(f"✓ Saved: {name}  ({gx2-gx1}×{gy2-gy1}px)", "ok")
-        self._refresh_template_list()
+        if is_new:
+            # Fast path — just append this one row instead of rebuilding all
+            # ~460+ (and growing) rows from scratch, which is what was making
+            # every save take 15+ seconds.
+            self._add_template_row(save_path)
+        else:
+            # Overwriting an existing template — its thumbnail changed, and
+            # there's no stored path->row mapping to update just that one row,
+            # so fall back to a full rebuild. Overwrites are rare compared to
+            # fresh captures, so this stays slow only in the uncommon case.
+            self._refresh_template_list()
 
         # Ask to add to sequence — use topmost dialog
         dialog2 = ctk.CTkToplevel(self)
@@ -751,48 +895,48 @@ class CaptureTool(ctk.CTk):
             return
 
         for path in templates:
-            row = ctk.CTkFrame(self.tmpl_scroll, fg_color=C["card"],
-                                corner_radius=4, cursor="hand2")
-            row.pack(fill="x", pady=2)
+            self._add_template_row(path)
 
-            # Thumbnail
-            try:
-                thumb = Image.open(path)
-                thumb.thumbnail((28, 28))
-                photo = ImageTk.PhotoImage(thumb)
-                lbl = tk.Label(row, image=photo, bg=C["card"], cursor="hand2")
-                lbl.image = photo
-                lbl.pack(side="left", padx=4, pady=3)
-            except Exception:
-                ctk.CTkLabel(row, text="?", font=FM,
-                             text_color=C["text3"], width=28).pack(side="left", padx=4)
+    def _add_template_row(self, path: Path):
+        """Create one row in the template list for `path`. Used both by the full
+        list rebuild and by incremental appends (see _capture_region) — rebuilding
+        every row on every save got very slow once the template folder grew into
+        the hundreds, since each row re-opens and thumbnails its image file."""
+        row = ctk.CTkFrame(self.tmpl_scroll, fg_color=C["card"],
+                            corner_radius=4, cursor="hand2")
+        row.pack(fill="x", pady=2)
 
-            name_lbl = ctk.CTkLabel(row, text=path.name, font=FSM,
-                                     text_color=C["text2"], cursor="hand2")
-            name_lbl.pack(side="left", padx=4, fill="x", expand=True)
+        # Thumbnail
+        try:
+            thumb = Image.open(path)
+            thumb.thumbnail((28, 28))
+            photo = ImageTk.PhotoImage(thumb)
+            lbl = tk.Label(row, image=photo, bg=C["card"], cursor="hand2")
+            lbl.image = photo
+            lbl.pack(side="left", padx=4, pady=3)
+        except Exception:
+            ctk.CTkLabel(row, text="?", font=FM,
+                         text_color=C["text3"], width=28).pack(side="left", padx=4)
 
-            # Click anywhere on row = add to sequence
-            for widget in [row, name_lbl]:
-                widget.bind("<Button-1>",
-                            lambda e, n=path.name: self._add_template_action(n))
-                widget.bind("<Enter>",
-                            lambda e, r=row: r.configure(fg_color=C["card_sel"]))
-                widget.bind("<Leave>",
-                            lambda e, r=row: r.configure(fg_color=C["card"]))
+        name_lbl = ctk.CTkLabel(row, text=path.name, font=FSM,
+                                 text_color=C["text2"], cursor="hand2")
+        name_lbl.pack(side="left", padx=4, fill="x", expand=True)
 
-            # Delete button
-            ctk.CTkButton(row, text="✕", width=22, height=22,
-                          font=FSM, fg_color="transparent",
-                          text_color=C["text3"], hover_color=C["red"],
-                          command=lambda p=path: self._delete_template(p)
-                          ).pack(side="right", padx=4)
+        # Click anywhere on row = add to sequence
+        for widget in [row, name_lbl]:
+            widget.bind("<Button-1>",
+                        lambda e, n=path.name: self._add_template_action(n))
+            widget.bind("<Enter>",
+                        lambda e, r=row: r.configure(fg_color=C["card_sel"]))
+            widget.bind("<Leave>",
+                        lambda e, r=row: r.configure(fg_color=C["card"]))
 
-            # Detect button
-            ctk.CTkButton(row, text="🔍", width=22, height=22,
-                          font=FSM, fg_color="transparent",
-                          text_color=C["text3"], hover_color=C["blue"],
-                          command=lambda n=path.name: self._detect_template(n)
-                          ).pack(side="right", padx=0)
+        # Delete button
+        ctk.CTkButton(row, text="✕", width=22, height=22,
+                      font=FSM, fg_color="transparent",
+                      text_color=C["text3"], hover_color=C["red"],
+                      command=lambda p=path: self._delete_template(p)
+                      ).pack(side="right", padx=4)
 
     def _delete_template(self, path: Path):
         if messagebox.askyesno("Delete", f"Delete '{path.name}'?"):
