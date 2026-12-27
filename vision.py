@@ -9,6 +9,7 @@ Requirements:
     pip install opencv-python pillow easyocr numpy
 """
 
+import sys
 import time
 import numpy as np
 from pathlib import Path
@@ -25,10 +26,12 @@ try:
 except ImportError:
     raise ImportError("Run: pip install pillow")
 
+# Text reading only. It pulls in PyTorch, so it is optional: template matching
+# works without it, and tasks that need OCR fail with a clear message.
 try:
     import easyocr
 except ImportError:
-    raise ImportError("Run: pip install easyocr")
+    easyocr = None
 
 
 # ---------------------------------------------------------------------------
@@ -625,6 +628,8 @@ class VisionEngine:
     def _ensure_ocr(self):
         """Lazy-load EasyOCR on first use (takes a few seconds)."""
         if self._ocr_reader is None:
+            if easyocr is None:
+                raise RuntimeError("This step reads text from the screen. Run: pip install easyocr")
             import ssl as _ssl
             from paths import ensure_app_dir
 
@@ -643,10 +648,12 @@ class VisionEngine:
             # may succeed without throwing but still fail at connection time,
             # so checking for an exception isn't sufficient.
             _orig = _ssl._create_default_https_context
-            try:
-                _ssl._create_default_https_context = _ssl._create_unverified_context
-            except Exception:
-                pass
+            # Only Windows needs that workaround; elsewhere keep certificate checks on.
+            if sys.platform.startswith("win"):
+                try:
+                    _ssl._create_default_https_context = _ssl._create_unverified_context
+                except Exception:
+                    pass
 
             try:
                 # Store models in the app's persistent data directory so they

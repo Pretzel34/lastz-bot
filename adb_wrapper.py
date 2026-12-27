@@ -246,8 +246,10 @@ class ADBWrapper:
     def get_foreground_app(self) -> str:
         """Return the package name of the currently focused app."""
         self._require_device()
+        # Newer Android no longer prints focus under "dumpsys window windows",
+        # so read the full dump, which has it on old and new versions alike.
         result = self._device.shell(
-            "dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp'"
+            "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"
         )
         return result.strip()
 

@@ -3862,6 +3862,8 @@ class BotApp(ctk.CTk):
     # ── Update Checker ─────────────────────────────────────────────────────
 
     def _check_for_updates_async(self):
+        if not sys.platform.startswith("win"):
+            return  # releases are Windows installers only
         # Skip update checking unless configured.
         if not GITHUB_OWNER or not GITHUB_REPO or "YOUR_" in GITHUB_OWNER or "YOUR_" in GITHUB_REPO:
             return

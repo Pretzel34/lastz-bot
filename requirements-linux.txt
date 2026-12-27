@@ -1,0 +1,5 @@
+# For linux_run.py. No GUI; add easyocr for tasks that read text.
+Pillow
+opencv-python-headless
+numpy
+adbutils

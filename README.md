@@ -39,6 +39,23 @@ An automated bot for **Last Z** (Android game) that runs on emulators (MEmu, LDP
    python gui.py
    ```
 
+### Linux
+
+Runs tasks from the command line against Google's Android Emulator. Last Z must be installed and signed in.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-linux.txt
+.venv/bin/python linux_run.py --check   # connect and check the game loads
+.venv/bin/python linux_run.py           # run the safe tasks
+```
+
+- Start the emulator first. If several have the game, choose one with `--serial emulator-5554`.
+- The game restarts, because the phone is switched to 540x960 for the run. The size is put back at the end.
+- Only collect-only tasks run by default. `--list` shows the rest, which may spend, use up or fight, and need `--allow-risky`.
+- A task that misses a key step is retried once, then reported as `INCOMPLETE`.
+- Tasks that read text from the screen also need `pip install easyocr`, which is a large download.
+
 ## Configuration
 
 ### Bot Settings
@@ -122,7 +139,7 @@ This project is provided as-is for personal use. See [LICENSE](LICENSE) for deta
 A: The bot only automates clicks and swipes that a human could do manually. It doesn't modify game files or inject code. Use at your own risk and check the game's ToS.
 
 **Q: Can I run this on macOS or Linux?**  
-A: Windows is currently fully supported. macOS support is in progress (will require Android SDK emulator or Genymotion). Linux is not planned.
+A: Windows is fully supported. On Linux, this fork can run tasks from the command line with Google's Android Emulator (see [Linux](#linux)); the GUI and scheduling are still Windows only. macOS support is in progress.
 
 **Q: How do I update?**  
 A: On startup, the app automatically checks GitHub Releases and silently downloads and installs any newer version.
