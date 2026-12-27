@@ -140,7 +140,7 @@ This project is provided as-is for personal use. See [LICENSE](LICENSE) for deta
 A: The bot only automates clicks and swipes that a human could do manually. It doesn't modify game files or inject code. Use at your own risk and check the game's ToS.
 
 **Q: Can I run this on macOS or Linux?**  
-A: Windows is fully supported. On Linux, this fork can run tasks from the command line with Google's Android Emulator (see [Linux](#linux)); the GUI and scheduling are still Windows only. macOS support is in progress.
+A: Windows is fully supported. On Linux, tasks can be run from the command line with Google's Android Emulator (see [Linux](#linux)); the GUI and scheduling are still Windows only. macOS support is in progress.
 
 **Q: How do I update?**  
 A: On startup, the app automatically checks GitHub Releases and silently downloads and installs any newer version.
