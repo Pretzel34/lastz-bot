@@ -7,7 +7,10 @@ the Windows-only launcher.
     python linux_run.py --list            show the tasks
     python linux_run.py                   run the default (safe) tasks
     python linux_run.py help_allies       run chosen tasks
-    python linux_run.py --check           connect and report, tap nothing in-game
+    python linux_run.py --check           connect and report, run no task
+    python linux_run.py --start-avd NAME --idle-minutes 10
+                                          for timers: start the emulator if it is
+                                          off, skip if the phone is being used
 
 The phone is switched to 540x960 (the size the templates were made at) for the
 run and put back afterwards. Only the default tasks run freely; any other may
@@ -15,6 +18,7 @@ spend, use up or fight, and is refused unless --allow-risky is given.
 """
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -27,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TASKS_DIR = ROOT / "tasks"
+LOCK_FILE = ROOT / "logs" / "linux_run.lock"  # held while a run is going
 PACKAGE = "com.readygo.barrel.gp"
 ACTIVITY = "com.im30.aps.debug.UnityPlayerActivityCustom"
 SIZE, DENSITY = "540x960", "180"
@@ -101,6 +106,11 @@ class Phone:
     def has_game(self) -> bool:
         return f"package:{PACKAGE}\n" in self.shell(f"pm list packages {PACKAGE}").replace("\r", "")
 
+    def idle_minutes(self) -> float:
+        """Minutes since the phone was last touched (0 if it does not say)."""
+        ages = re.findall(r"lastUserActivityTime\w*=\d+ \((\d+) ms ago\)", self.shell("dumpsys power"))
+        return min(map(int, ages)) / 60000 if ages else 0
+
     def _override(self, what: str):
         match = re.search(r"Override \w+: (\S+)", self.shell(f"wm {what}"))
         return match.group(1) if match else None
@@ -146,6 +156,58 @@ def pick_phone(adb: str, serial: str = None) -> Phone:
         raise RunError("Several emulators have Last Z. Choose one with --serial: "
                        + ", ".join(p.serial for p in phones))
     return phones[0]
+
+
+class Avd:
+    """An emulator started, hidden, for one run and closed again afterwards."""
+
+    def __init__(self, adb: str, name: str):
+        self.adb, self.name, self.process, self.serial = adb, name, None, None
+
+    def _running(self) -> list:
+        out = subprocess.run([self.adb, "devices"], capture_output=True, text=True, timeout=30).stdout
+        return re.findall(r"^(emulator-\d+)\s", out, re.M)
+
+    def _name_of(self, serial: str) -> str:
+        out = subprocess.run([self.adb, "-s", serial, "emu", "avd", "name"],
+                             capture_output=True, text=True, timeout=20).stdout
+        return out.split("\n")[0].strip()
+
+    def start(self, timeout: int = 180) -> str:
+        """Return its serial, starting it only if it is not already running."""
+        before = self._running()
+        for serial in before:
+            if self._name_of(serial) == self.name:
+                return serial
+        port = next(p for p in range(5580, 5680, 2) if f"emulator-{p}" not in before)
+        program = Path(self.adb).parent.parent / "emulator" / "emulator"
+        if not program.exists():
+            raise RunError(f"The emulator program is not at {program}")
+        print(f"Starting {self.name}, hidden, on port {port}...")
+        self.serial = f"emulator-{port}"
+        with open(ROOT / "logs" / "emulator.log", "w") as log:
+            self.process = subprocess.Popen(
+                [str(program), "-avd", self.name, "-port", str(port), "-no-window", "-no-audio",
+                 "-no-boot-anim", "-gpu", "host"], stdout=log, stderr=subprocess.STDOUT)
+        phone, deadline = Phone(self.adb, self.serial), time.time() + timeout
+        while time.time() < deadline:
+            if self.process.poll() is not None:
+                raise RunError(f"{self.name} closed while starting. See logs/emulator.log")
+            if phone.shell("getprop sys.boot_completed").strip() == "1":
+                return self.serial
+            time.sleep(2)
+        raise RunError(f"{self.name} did not start within {timeout}s")
+
+    def stop(self):
+        """Close the emulator, but only if start() opened it."""
+        if self.process is None or self.process.poll() is not None:
+            return
+        print(f"Closing {self.name}...")
+        subprocess.run([self.adb, "-s", self.serial, "emu", "kill"], capture_output=True, timeout=30)
+        try:
+            self.process.wait(60)
+        except subprocess.TimeoutExpired:
+            self.process.terminate()
 
 
 # ── Running ──────────────────────────────────────────────────────────────────
@@ -206,18 +268,43 @@ def run(args) -> int:
         raise RunError(f"Not on the safe list: {', '.join(refused)}. These may spend, use up or "
                        "fight. Read the task file, then add --allow-risky to run it anyway.")
 
-    phone = pick_phone(find_adb(), args.serial)
-    print(f"Phone: {phone.serial} (adb port {phone.port})")
+    LOCK_FILE.parent.mkdir(exist_ok=True)
+    with open(LOCK_FILE, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RunError("Another run is still going.")
+        return run_on_phone(args, tasks)
 
-    os.chdir(ROOT)  # the engine writes logs/ relative to the current folder
-    from bot_engine import BotEngine
-    engine = BotEngine(str(ROOT / "config.json"))
-    engine.config["emulator"].update(host="127.0.0.1", ports=[phone.port], type="AndroidEmulator")
 
+def run_on_phone(args, tasks: list) -> int:
     def on_signal(*_):
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, on_signal)
+    adb = find_adb()
+    avd = Avd(adb, args.start_avd) if args.start_avd else None
+    try:
+        phone = pick_phone(adb, avd.start() if avd else args.serial)
+        print(f"Phone: {phone.serial} (adb port {phone.port})")
+        started = avd is not None and avd.process is not None
+        if not started and phone.idle_minutes() < args.idle_minutes:
+            print(f"Skipped: the phone was used in the last {args.idle_minutes} minutes.")
+            return 0
+        return play(args, tasks, phone)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        return 130
+    finally:
+        if avd:
+            avd.stop()
+
+
+def play(args, tasks: list, phone: Phone) -> int:
+    os.chdir(ROOT)  # the engine writes logs/ relative to the current folder
+    from bot_engine import BotEngine
+    engine = BotEngine(str(ROOT / "config.json"))
+    engine.config["emulator"].update(host="127.0.0.1", ports=[phone.port], type="AndroidEmulator")
     try:
         if phone.set_bot_screen() or not phone.shell(f"pidof {PACKAGE}").strip():
             print(f"Screen set to {SIZE}; restarting the game at that size...")
@@ -235,9 +322,6 @@ def run(args) -> int:
         for name, ok in results.items():
             print(f"  {'done      ' if ok else 'INCOMPLETE'}  {name}")
         return 0 if all(results.values()) else 1
-    except KeyboardInterrupt:
-        print("\nStopping...")
-        return 130
     finally:
         if not args.keep_screen:
             if phone.restore_screen():
@@ -251,6 +335,10 @@ def main(argv=None) -> int:
     parser.add_argument("--list", action="store_true", help="list tasks and exit")
     parser.add_argument("--check", action="store_true", help="only connect and check the game loads")
     parser.add_argument("--serial", help="emulator to use, e.g. emulator-5554")
+    parser.add_argument("--start-avd", metavar="NAME",
+                        help="use this virtual device, starting it hidden if it is off")
+    parser.add_argument("--idle-minutes", type=int, default=0, metavar="N",
+                        help="skip the run if the phone was touched in the last N minutes")
     parser.add_argument("--allow-risky", action="store_true",
                         help="allow tasks that are not on the safe list")
     parser.add_argument("--keep-screen", action="store_true", help=f"leave the phone at {SIZE}")

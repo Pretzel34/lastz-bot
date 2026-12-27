@@ -1,4 +1,5 @@
 """Offline tests (no emulator needed) for the Linux runner."""
+import fcntl
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +9,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import linux_run  # noqa: E402
 from adb_wrapper import ADBWrapper  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _own_lock(monkeypatch, tmp_path):
+    """Keep tests independent of a bot that is really running."""
+    monkeypatch.setattr(linux_run, "LOCK_FILE", tmp_path / "logs" / "run.lock")
 
 
 class FakePhone(linux_run.Phone):
@@ -105,3 +112,44 @@ def test_missed_key_steps_are_retried_then_reported(monkeypatch, runs, done, cou
     engine = FakeEngine(*runs)
     assert linux_run.run_task(engine, {"name": "t"}) is done
     assert engine.count == count
+
+
+def test_idle_time_uses_the_latest_touch():
+    phone = FakePhone()
+    phone.shell = lambda c, timeout=20: (
+        " mLastUserActivityTime(excludingAttention)=3542231\n"
+        "  lastUserActivityTime=3536687 (180000 ms ago)\n"
+        "  lastUserActivityTimeNoChangeLights=3542231 (120000 ms ago)\n")
+    assert phone.idle_minutes() == 2
+    phone.shell = lambda c, timeout=20: "nothing useful"
+    assert phone.idle_minutes() == 0    # unknown counts as in use
+
+
+@pytest.mark.parametrize("idle, played", [(3, False), (30, True)])
+def test_run_is_skipped_while_the_phone_is_in_use(monkeypatch, idle, played):
+    phone, calls = FakePhone(), []
+    phone.idle_minutes = lambda: idle
+    monkeypatch.setattr(linux_run, "find_adb", lambda: "adb")
+    monkeypatch.setattr(linux_run, "pick_phone", lambda *a: phone)
+    monkeypatch.setattr(linux_run, "play", lambda *a: calls.append(a) or 0)
+    assert linux_run.main(["--idle-minutes", "10"]) == 0
+    assert bool(calls) is played
+
+
+def test_an_emulator_that_was_already_open_is_left_open(monkeypatch):
+    avd = linux_run.Avd("adb", "mine")
+    monkeypatch.setattr(avd, "_running", lambda: ["emulator-5554", "emulator-5580"])
+    monkeypatch.setattr(avd, "_name_of", {"emulator-5554": "other", "emulator-5580": "mine"}.get)
+    monkeypatch.setattr(linux_run.subprocess, "run", lambda *a, **k: pytest.fail("ran a command"))
+    monkeypatch.setattr(linux_run.subprocess, "Popen", lambda *a, **k: pytest.fail("started one"))
+    assert avd.start() == "emulator-5580"
+    avd.stop()
+
+
+def test_overlapping_runs_are_refused(monkeypatch, capsys):
+    monkeypatch.setattr(linux_run, "run_on_phone", lambda *a: pytest.fail("ran twice"))
+    linux_run.LOCK_FILE.parent.mkdir()
+    with open(linux_run.LOCK_FILE, "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert linux_run.main([]) == 2
+    assert "still going" in capsys.readouterr().err

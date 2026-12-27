@@ -53,6 +53,7 @@ python3 -m venv .venv
 - Start the emulator first. If several have the game, choose one with `--serial emulator-5554`.
 - The game restarts, because the phone is switched to 540x960 for the run. The size is put back at the end.
 - Only collect-only tasks run by default. `--list` shows the rest, which may spend, use up or fight, and need `--allow-risky`.
+- For a timer, use `--start-avd NAME --idle-minutes 10`: it starts the emulator hidden if it is off, closes it afterwards, and skips the run if the phone was used in the last 10 minutes.
 - A task that misses a key step is retried once, then reported as `INCOMPLETE`.
 - Tasks that read text from the screen also need `pip install easyocr`, which is a large download.
 
