@@ -12,6 +12,8 @@
 !define REG_KEY       "Software\Microsoft\Windows\CurrentVersion\Uninstall\LastZBot"
 !define STARTMENU_DIR "$SMPROGRAMS\Last Z Bot"
 
+!include "installer_wait.nsh"
+
 Name              "${APP_NAME}"
 OutFile           "dist\LastZBot-v${APP_VERSION}-Setup.exe"
 InstallDir        "${INSTALL_DIR}"
@@ -27,6 +29,9 @@ UninstPage instfiles
 
 ; ── Install ──────────────────────────────────────────────────────────────────
 Section "Install"
+  ; Must run before anything is written — see installer_wait.nsh
+  !insertmacro WaitForWritable "$INSTDIR\${APP_EXE}" 120
+
   SetOutPath "$INSTDIR"
   File "dist\${APP_EXE}"
 
