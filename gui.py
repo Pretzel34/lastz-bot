@@ -131,6 +131,7 @@ BOUNTY_TASKS = [
 RALLY_TASKS = [
     ("quick_join_rally", "Quick Join Rally", "quick_join_rally"),
     ("create_rally",     "Create Rally",     "start_rally_on_boomer"),
+    ("zombie_rally",     "Rally on Zombie",  "start_rally_on_zombie"),
 ]
 
 # Gathering task JSON files — (setting_key, label, json_filename, default_enabled)
@@ -171,6 +172,9 @@ TASK_CATEGORIES = [
             {"key": "boomer_level",      "label": "Boomer Level",          "type": "spinner", "default": 5, "min": 1, "max": 100},
             {"key": "use_max_formations","label": "Use Max Formations",    "type": "toggle",  "default": True},
             {"key": "max_rallies_per_day","label": "Max Rallies Per Day",  "type": "spinner", "default": 5, "min": 1, "max": 50},
+            {"key": "zombie_rally",      "label": "Rally on Zombie",       "type": "toggle",  "default": False},
+            {"key": "zombie_level",      "label": "Zombie Level",          "type": "spinner", "default": 1, "min": 1, "max": 100},
+            {"key": "max_zombie_rallies_per_day","label": "Max Zombie Rallies Per Day", "type": "spinner", "default": 5, "min": 1, "max": 50},
         ]
     },
     {
@@ -3052,7 +3056,7 @@ class BotApp(ctk.CTk):
                 self._log("  Rally disabled — skipping all rally tasks", "warn")
                 return
 
-            def _rallies_done_today() -> int:
+            def _rallies_done_today(counter: str = "") -> int:
                 from datetime import date
                 counts_path = Path("logs/rally_counts.json")
                 if not counts_path.exists():
@@ -3064,11 +3068,12 @@ class BotApp(ctk.CTk):
                     return 0
                 est = estimate_server_datetime()
                 today = f"{est.year}-{est.month}-{est.day}" if est else str(date.today())
-                key = f"{farm.get('port', 0)}_{today}"
+                key = f"{farm.get('port', 0)}_{today}" + (f"_{counter}" if counter else "")
                 return int(counts.get(key, 0))
 
             for key, label, json_key in RALLY_TASKS:
-                if not rally_cfg.get(key, True):
+                # Zombie rallies spend troops, so a farm has to opt in
+                if not rally_cfg.get(key, key != "zombie_rally"):
                     self._log(f"  ⏭ Skipping {label} (disabled)", "info")
                     continue
                 json_file = tasks_dir / f"{json_key}.json"
@@ -3088,6 +3093,13 @@ class BotApp(ctk.CTk):
                                 tasks.append({"name": f"{label} ({done + i + 1}/{max_rallies})", "actions": actions,
                                               "rally_group": "create_rally"})
                             self._log(f"  ✓ {label} — {len(actions)} actions x{repeat} (already done today: {done}/{max_rallies})", "info")
+                        elif key == "zombie_rally":
+                            max_rallies = int(rally_cfg.get("max_zombie_rallies_per_day", 5))
+                            done        = _rallies_done_today("zombie")
+                            for i in range(done, max_rallies):
+                                tasks.append({"name": f"{label} ({i + 1}/{max_rallies})", "actions": actions,
+                                              "rally_group": "zombie_rally"})
+                            self._log(f"  ✓ {label} — x{max(0, max_rallies - done)} (already done today: {done}/{max_rallies})", "info")
                         else:
                             tasks.append({"name": f"{label} (1/1)", "actions": actions})
                             self._log(f"  ✓ {label} — {len(actions)} actions x1", "info")

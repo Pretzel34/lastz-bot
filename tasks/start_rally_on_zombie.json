@@ -1,0 +1,178 @@
+{
+  "name": "start_rally_on_zombie",
+  "actions": [
+    {
+      "action": "rally_count_check",
+      "note": "Abort if today's zombie limit is reached (counted separately from boomer rallies)",
+      "counter_key": "zombie",
+      "max_setting": "max_zombie_rallies_per_day",
+      "default_max": 5
+    },
+    {
+      "action": "ensure_hq_view",
+      "hq_btn": "btn_go_world.png",
+      "world_btn": "btn_go_headquarters.png",
+      "note": "Guarantee a known starting state"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_go_world.png",
+      "required": false,
+      "note": "Navigate from HQ to world view — skip if already in world"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_rally_reward_chest.png",
+      "required": false
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "tap_template_or_template",
+      "template": "btn_claim_all_generic.png",
+      "fallback_template": "btn_close.png",
+      "required": false
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "check_formations_busy",
+      "slots": [
+        {
+          "x_pct": 92.6,
+          "y_pct": 51.0
+        },
+        {
+          "x_pct": 92.8,
+          "y_pct": 56.9
+        },
+        {
+          "x_pct": 92.6,
+          "y_pct": 62.5
+        },
+        {
+          "x_pct": 92.8,
+          "y_pct": 68.0
+        }
+      ],
+      "locked_template": "btn_fourth_formation_locked.png",
+      "note": "Abort early if all formation slots are already occupied"
+    },
+    {
+      "action": "tap_template_or_zone",
+      "template": "btn_search_lens_icon.png",
+      "x_pct": 5.2,
+      "y_pct": 80.7,
+      "required": false
+    },
+    {
+      "action": "wait",
+      "seconds": 6.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_zombie_s4.png",
+      "fallback_templates": [
+        "btn_zombie_s3.png"
+      ],
+      "skip_task_if_not_found": true,
+      "log_skip": "Zombie tile not found in the search panel — cancelling task",
+      "note": "Select this season's zombie. s4 = werewolf, s3 = velociraptor; add the next season's crop here."
+    },
+    {
+      "action": "wait",
+      "seconds": 3.0
+    },
+    {
+      "action": "adjust_boomer_level",
+      "setting": "rally.zombie_level",
+      "template_pattern": "btn_lvl_{value}_boomer.png",
+      "plus_template": "btn_plus_boomer.png",
+      "minus_template": "btn_subtract_boomer_lvl.png",
+      "min_level": 1,
+      "max_level": 60,
+      "max_attempts": 70,
+      "tap_delay": 3.0,
+      "required": false,
+      "note": "Zombie level slider looks the same as the boomer one"
+    },
+    {
+      "action": "wait",
+      "seconds": 2.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_search_boomer.png",
+      "fallback_template": "btn_generic_search.png",
+      "required": false,
+      "note": "Search with the correct level now set"
+    },
+    {
+      "action": "wait",
+      "seconds": 6.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_attack_furylord.png",
+      "fallback_template": "btn_radar_attack.png",
+      "required": true,
+      "note": "Zombies offer Attack (solo march), not Team Up"
+    },
+    {
+      "action": "wait",
+      "seconds": 6.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_march_on_boomer.png",
+      "fallback_template": "btn_march_on_boomer_alt.png",
+      "fuel_template": "btn_out_of_fuel.png",
+      "required": false,
+      "log_skip": "Troops busy — march not available, skipping zombie attack",
+      "on_not_found": [
+        {
+          "action": "if_template_tap",
+          "template": "btn_back_out_of_page.png",
+          "required": false
+        },
+        {
+          "action": "wait",
+          "seconds": 2.0
+        },
+        {
+          "action": "if_template_tap",
+          "template": "btn_back_out_of_page.png",
+          "required": false
+        },
+        {
+          "action": "wait",
+          "seconds": 2.0
+        }
+      ],
+      "note": "If out of fuel, restore_fuel runs automatically and retries. If march still absent, troops are busy â€” close panel and abort."
+    },
+    {
+      "action": "rally_count_record",
+      "note": "Only reached when march was tapped — record it now",
+      "counter_key": "zombie",
+      "max_setting": "max_zombie_rallies_per_day",
+      "default_max": 5
+    },
+    {
+      "action": "wait",
+      "seconds": 6.0
+    }
+  ]
+}

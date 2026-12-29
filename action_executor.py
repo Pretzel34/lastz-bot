@@ -6160,7 +6160,8 @@ class ActionExecutor:
         from datetime import date
 
         rally_cfg    = self.farm_settings.get("rally", {})
-        farm_max     = int(rally_cfg.get("max_rallies_per_day", 999))
+        farm_max     = int(rally_cfg.get(action.get("max_setting", "max_rallies_per_day"),
+                                         action.get("default_max", 999)))
         # Inline override takes priority — used by event tasks that need a higher limit
         max_rallies  = int(action["max_rallies"]) if "max_rallies" in action else farm_max
 
@@ -6206,7 +6207,8 @@ class ActionExecutor:
         from datetime import date
 
         rally_cfg   = self.farm_settings.get("rally", {})
-        farm_max    = int(rally_cfg.get("max_rallies_per_day", 999))
+        farm_max    = int(rally_cfg.get(action.get("max_setting", "max_rallies_per_day"),
+                                        action.get("default_max", 999)))
         max_rallies = int(action["max_rallies"]) if "max_rallies" in action else farm_max
 
         port        = getattr(self.bot, "port", 0)
