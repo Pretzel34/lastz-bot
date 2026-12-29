@@ -18,9 +18,10 @@
       "seconds": 3.0
     },
     {
-      "action": "tap",
-      "x": 30,
-      "y": 108
+      "action": "if_template_tap",
+      "template": "btn_vip_menu.png",
+      "required": true,
+      "note": "VIP badge. Found by image because its height depends on the screen's camera notch"
     },
     {
       "action": "wait",
