@@ -2058,6 +2058,23 @@ class BotApp(ctk.CTk):
         self.after(0, lambda count=n, et=emu_type: self._log(
             f"  📐 Arranged {count} {et} window(s) left-to-right, bot GUI to the right", "info"))
 
+    def _run_update_check(self, executor, engine, tasks_dir):
+        """Run update_detected.json (game update via the Play Store) after a launch."""
+        upd_file = tasks_dir / "update_detected.json"
+        if not upd_file.exists():
+            return
+        try:
+            with open(upd_file, encoding="utf-8") as f:
+                data = json.load(f)
+            actions = data.get("actions", []) if isinstance(data, dict) else data
+            self.after(0, lambda: self._log("  ▶ Checking for game update...", "info"))
+            for act in actions:
+                if engine._stop_event.is_set():
+                    return
+                executor.execute(act)
+        except Exception as e:
+            self.after(0, lambda err=e: self._log(f"  ⚠ Update check error: {err}", "warn"))
+
     def _start_farm(self, farm: dict, _semaphore=None, shield_only=False, test_mode=False):
         """
         Launch emulator, open Last Z, then start tasks — all in one click.
@@ -2200,38 +2217,13 @@ class BotApp(ctk.CTk):
                     rec_name = f"{name}_{_datetime.now().strftime('%Y%m%d_%H%M%S')}"
                     engine.enable_recording(rec_name)
 
-                # Step 3a — check for in-game update dialog after post-launch wait
+                # Step 3a — update the game first if the new-version popup is up
                 import json as _json
-                import time as _time_upd
                 tasks_dir = get_resource_dir() / self.bot_settings.get("tasks_dir", "tasks")
-                _upd_file = tasks_dir / "update_detected.json"
-                if _upd_file.exists():
-                    try:
-                        with open(_upd_file, encoding="utf-8") as _uf:
-                            _upd_data = _json.load(_uf)
-                        _upd_acts = (_upd_data.get("actions", [])
-                                     if isinstance(_upd_data, dict) else _upd_data)
-                        self.after(0, lambda: self._log("  ▶ Checking for update dialog...", "info"))
-                        _upd_found = True
-                        for _act in _upd_acts:
-                            if engine._stop_event.is_set():
-                                return
-                            _res = executor.execute(_act)
-                            if _res.status == ActionStatus.ABORT_TASK:
-                                _upd_found = False
-                                break
-                        if _upd_found and _upd_acts:
-                            self.after(0, lambda s=post_wait: self._log(
-                                f"  ⏱ Update handled — post-launch wait {s}s...", "info"))
-                            _time_upd.sleep(post_wait)
-                            if engine._stop_event.is_set():
-                                self.after(0, lambda: self._log(
-                                    f"■ {name}: stopped after update wait", "warn"))
-                                self.after(0, self._stop_timer)
-                                return
-                    except Exception as _e:
-                        self.after(0, lambda err=_e: self._log(
-                            f"  ⚠ Update check error: {err}", "warn"))
+                self._run_update_check(executor, engine, tasks_dir)
+                if engine._stop_event.is_set():
+                    self.after(0, self._stop_timer)
+                    return
 
                 # Interruptible ~3s settle between consecutive pre-farm tasks
                 def _prefarm_gap():
@@ -2418,6 +2410,8 @@ class BotApp(ctk.CTk):
                         return False
                     engine.bot = new_bot
                     engine.executor.bot = new_bot
+
+                    self._run_update_check(engine.executor, engine, tasks_dir)
 
                     # The reopened game shows its startup popup(s) again. Re-run the
                     # same startup dismiss sequence we run at farm start BEFORE

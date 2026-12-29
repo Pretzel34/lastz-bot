@@ -18,6 +18,7 @@ from enum import Enum
 from adb_wrapper import ADBWrapper
 from vision import VisionEngine, MatchResult
 from paths import get_resource_dir
+import game_updater
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +406,7 @@ class ActionExecutor:
             "launch_app":               self._launch_app,
             "stop_app":                 self._stop_app,
             "wait":                     self._wait,
+            "update_game":              self._update_game,
             "wait_for_template":        self._wait_for_template,
             "wait_for_template_gone":   self._wait_for_template_gone,
             "screenshot":               self._screenshot,
@@ -1110,6 +1112,15 @@ class ActionExecutor:
         if stopped:
             return self._ok(action, f"Wait interrupted by stop request")
         return self._ok(action, f"Waited {seconds}s")
+
+    def _update_game(self, action: dict) -> ActionResult:
+        """Update Last Z through the Play Store if the new-version popup is up."""
+        res = game_updater.update_game(
+            self.bot, self.vision, self.template_dir, self._log,
+            stop_event=self._stop_event)
+        if res.status == game_updater.FAILED:
+            return self._fail(action, res.message)
+        return self._ok(action, res.message)
 
     def _wait_for_template(self, action: dict) -> ActionResult:
         template = action.get("template")
