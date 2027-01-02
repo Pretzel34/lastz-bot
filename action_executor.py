@@ -2671,11 +2671,21 @@ class ActionExecutor:
         "Peace Shield":          "btn_peace_shield.png",
     }
 
+    # Order of the cards on the Techs screen, left to right then top to bottom.
+    _RESEARCH_ORDER = (
+        "New Home", "Shelter Building", "Elite Troops",
+        "Hero Training", "HQ Management", "Military Strategies",
+        "Seige To Sieze", "Peace Shield", "Rapid Growth",
+        "Alliance Recognition", "Fully Armed Alliance", "Unit Special Training",
+        "Age of Steel",
+    )
+
     def _tap_selected_research(self, action: dict) -> ActionResult:
         """
-        Look for the research the farm selected (research.research_in), tap it if found.
-        If not found, scroll down and look again (max_scrolls times).  If still not
-        found, ABORT_TASK.
+        Tap the research card the farm selected (research.research_in).  If that
+        card is finished (MAX) or locked, tap the next open card in screen order,
+        wrapping round to the start.  The saved setting is not changed.
+        ABORT_TASK if no open card can be found.
 
         Parameters
         ----------
@@ -2691,8 +2701,7 @@ class ActionExecutor:
 
         cfg       = self.farm_settings.get("research", {})
         selection = cfg.get("research_in", "")
-        tmpl      = self._RESEARCH_TEMPLATE_MAP.get(selection)
-        if not tmpl:
+        if selection not in self._RESEARCH_TEMPLATE_MAP:
             msg = f"tap_selected_research: no template for selection '{selection}' — stopping task"
             if self.log_callback:
                 self.log_callback(f"  ✗ {msg}")
@@ -2705,44 +2714,67 @@ class ActionExecutor:
         distance_pct = float(action.get("distance_pct", 40))
         duration_ms  = int(action.get("duration_ms", 500))
         wait_secs    = float(action.get("wait_seconds", 1.5))
-        path = self._template_path(tmpl)
 
-        def _check():
-            ss   = self.bot.screenshot()
-            m    = self.vision.find_template(ss, path, threshold=threshold)
-            conf = m.confidence if m is not None else 0
-            self._log(f"  [research] '{selection}' ({tmpl}) conf={conf:.3f} found={bool(m)}")
-            return m
-
-        # ── Attempt 1: check immediately ─────────────────────────────────
-        match = _check()
-        if match:
-            self.bot.tap(match.x, match.y)
-            return self._ok(action, f"tap_selected_research: tapped '{selection}'")
-
-        # ── Scroll down and retry ────────────────────────────────────────
         w, h = self._screen_size()
         cx = int(w * scroll_x_pct / 100)
         cy = int(h * scroll_y_pct / 100)
         dy = int(h * distance_pct / 100)
-        for i in range(max_scrolls):
+
+        def _find(name):
+            """Look for a card here, then further down, then back up."""
+            tmpl = self._RESEARCH_TEMPLATE_MAP[name]
+            path = self._template_path(tmpl)
+            # 0 = no scroll, -1 = reveal cards below, +1 = reveal cards above
+            for step in [0] + [-1] * max_scrolls + [1] * (2 * max_scrolls):
+                if self._stop_event and self._stop_event.is_set():
+                    return None, None
+                if step:
+                    self.bot.swipe(cx, cy, cx, cy + step * dy, duration_ms=duration_ms)
+                    _time.sleep(wait_secs)
+                ss = self.bot.screenshot()
+                m  = self.vision.find_template(ss, path, threshold=threshold)
+                self._log(f"  [research] '{name}' ({tmpl}) conf={m.confidence:.3f} found={bool(m)}")
+                # Low on the screen the card's MAX banner is hidden: scroll first.
+                if m and m.y < h * 0.78:
+                    return m, ss
+            return None, None
+
+        start = self._RESEARCH_ORDER.index(selection)
+        for name in self._RESEARCH_ORDER[start:] + self._RESEARCH_ORDER[:start]:
+            match, ss = _find(name)
             if self._stop_event and self._stop_event.is_set():
                 return ActionResult(status=ActionStatus.SKIPPED, action=action,
                                     message="Bot stopped")
-            self._log(f"  [research] not found — scrolling down ({i+1}/{max_scrolls})")
-            self.bot.swipe(cx, cy, cx, cy - dy, duration_ms=duration_ms)
-            _time.sleep(wait_secs)
-            match = _check()
-            if match:
-                self.bot.tap(match.x, match.y)
-                return self._ok(action,
-                    f"tap_selected_research: tapped '{selection}' after scroll")
+            if not match:
+                if name == selection:
+                    break
+                continue
+            state = self._research_card_state(ss, match)
+            if state:
+                self._log(f"  [research] '{name}' is {state} — trying the next one")
+                continue
+            self.bot.tap(match.x, match.y)
+            note = "" if name == selection else f" (instead of '{selection}')"
+            return self._ok(action, f"tap_selected_research: tapped '{name}'{note}")
 
-        msg = (f"tap_selected_research: '{selection}' ({tmpl}) not found after "
-               f"{max_scrolls} scroll(s) — stopping task")
+        msg = f"tap_selected_research: no open research found from '{selection}' — stopping task"
         if self.log_callback:
             self.log_callback(f"  ✗ {msg}")
         return ActionResult(status=ActionStatus.ABORT_TASK, action=action, message=msg)
+
+    def _research_card_state(self, screenshot, match) -> Optional[str]:
+        """'finished', 'locked' or None for the Techs card whose image is at match."""
+        x, y = match.x, match.y
+        for state, tmpl, region in (
+            ("finished", "research_card_max.png",    (x - 65, y,       x + 65, y + 140)),
+            ("locked",   "research_card_locked.png", (x + 25, y - 140, x + 85, y + 30)),
+        ):
+            box = (max(0, region[0]), max(0, region[1]),
+                   min(screenshot.width, region[2]), min(screenshot.height, region[3]))
+            if self.vision.find_template(screenshot, self._template_path(tmpl),
+                                         region=box, threshold=0.8):
+                return state
+        return None
 
     def _tap_template_from_setting(self, action: dict) -> ActionResult:
         """
