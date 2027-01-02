@@ -5,71 +5,108 @@
       "action": "ensure_hq_view",
       "hq_btn": "btn_go_world.png",
       "world_btn": "btn_go_headquarters.png",
-      "note": "Guarantee HQ view before searching for the Training Center — required to search for it appropriately"
+      "note": "Guarantee a known starting screen"
     },
     {
       "action": "wait",
       "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_go_world.png",
+      "required": false,
+      "note": "World and back re-centres the camera on HQ, next to the troop camps"
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_go_headquarters.png",
+      "required": false
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "tap_template_search",
+      "template": "btn_rider_camp.png",
+      "fallback_templates": [
+        "btn_rider_camp_alt.png",
+        "btn_assaulter_camp.png",
+        "btn_assaulter_camp_alt.png",
+        "btn_shooter_camp.png",
+        "btn_shooter_camp_alt.png"
+      ],
+      "required": false,
+      "note": "Any camp will do: the training screen's arrows reach the other troop types",
+      "skip_to_on_not_found": 32
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_tap",
+      "template": "btn_train_rider_icon.png",
+      "fallback_templates": [
+        "btn_train_assaulter_icon.png",
+        "btn_train_shooter_icon.png",
+        "btn_train_troop_icon.png"
+      ],
+      "required": false
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
+    },
+    {
+      "action": "if_template_found",
+      "template": "btn_go_world.png",
+      "log_found": "Training screen did not open \u2014 leaving training for next cycle",
+      "skip_to_on_found": 30
     },
     {
       "action": "skip_to_unless_setting",
       "setting": "train_troops.enable_assaulter",
-      "skip_to": 20,
-      "note": "Assaulter Training toggle off — skip to the Rider section"
+      "skip_to": 18
     },
     {
-      "action": "tap_template_search",
-      "template": "btn_training_center.png",
-      "required": true,
-      "note": "Sweep the full HQ view for the Training Center, same as the resource-collection sweep — hard-required: nothing downstream works without it"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_more.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_to_soldier_training.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop_icon.png",
-      "required": false,
-      "note": "Universal icon for all soldier types"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
+      "action": "loop_until_template",
+      "any_of": [
+        "btn_assaulter_7.png",
+        "btn_assaulter_6.png",
+        "btn_assaulter_5.png",
+        "btn_assaulter_4.png",
+        "btn_assaulter_3.png",
+        "btn_assaulter_2.png",
+        "btn_assaulter_1.png"
+      ],
+      "threshold": 0.85,
+      "max_iterations": 3,
+      "on_each": [
+        {
+          "action": "tap_zone",
+          "x_pct": 94.4,
+          "y_pct": 48.75,
+          "note": "Next troop type arrow"
+        },
+        {
+          "action": "wait",
+          "seconds": 3.0
+        }
+      ],
+      "note": "Arrow across until the assaulter portraits show",
+      "skip_to_on_not_found": 18
     },
     {
       "action": "select_troop_level",
       "setting": "train_troops.assaulter_level",
       "template_pattern": "btn_assaulter_{value}.png",
-      "required": false,
-      "note": "Scrolls left to find the configured level (or scans 10 down to 1 for the highest unlocked tier if set to Promote Troops). Levels 8-10 not captured yet."
+      "promote_keeps_default": true,
+      "required": false
     },
     {
       "action": "wait",
@@ -78,23 +115,9 @@
     {
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
+      "threshold": 0.95,
       "required": false,
-      "note": "Universal Start Training button (not Speed Up) — confirms training at the level selected above. If matched, fall through to the normal back-out below."
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "tap_first_found",
-      "templates": [
-        "btn_back.png",
-        "btn_back_out_of_page.png",
-        "btn_press_back.png",
-        "btn_hero_back.png"
-      ],
-      "required": false,
-      "log_skip": "No back button found — could not back out of the Assaulter training panel"
+      "note": "0.95: the Speed Up button scores 0.90 against this image"
     },
     {
       "action": "wait",
@@ -103,62 +126,42 @@
     {
       "action": "skip_to_unless_setting",
       "setting": "train_troops.enable_rider",
-      "skip_to": 37,
-      "note": "Rider Training toggle off — skip to the Shooter section"
+      "skip_to": 24
     },
     {
-      "action": "tap_template_search",
-      "template": "btn_training_center.png",
-      "required": true,
-      "note": "Re-enter fresh for Rider — the type appears to be committed within the train_troop/train_more steps below, not at btn_go_to_soldier_training itself"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_more.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_to_soldier_training.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop_icon.png",
-      "required": false,
-      "note": "Universal icon for all soldier types"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
+      "action": "loop_until_template",
+      "any_of": [
+        "btn_rider_7.png",
+        "btn_rider_6.png",
+        "btn_rider_5.png",
+        "btn_rider_4.png",
+        "btn_rider_3.png",
+        "btn_rider_2.png",
+        "btn_rider_1.png"
+      ],
+      "threshold": 0.85,
+      "max_iterations": 3,
+      "on_each": [
+        {
+          "action": "tap_zone",
+          "x_pct": 94.4,
+          "y_pct": 48.75,
+          "note": "Next troop type arrow"
+        },
+        {
+          "action": "wait",
+          "seconds": 3.0
+        }
+      ],
+      "note": "Arrow across until the rider portraits show",
+      "skip_to_on_not_found": 24
     },
     {
       "action": "select_troop_level",
       "setting": "train_troops.rider_level",
       "template_pattern": "btn_rider_{value}.png",
-      "required": false,
-      "note": "Scrolls left to find the configured level (or scans 10 down to 1 for the highest unlocked tier if set to Promote Troops). Levels 8-10 not captured yet."
+      "promote_keeps_default": true,
+      "required": false
     },
     {
       "action": "wait",
@@ -167,23 +170,9 @@
     {
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
+      "threshold": 0.95,
       "required": false,
-      "note": "Universal Start Training button (not Speed Up) — confirms training at the level selected above. If matched, fall through to the normal back-out below."
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "tap_first_found",
-      "templates": [
-        "btn_back.png",
-        "btn_back_out_of_page.png",
-        "btn_press_back.png",
-        "btn_hero_back.png"
-      ],
-      "required": false,
-      "log_skip": "No back button found — could not back out of the Rider training panel"
+      "note": "0.95: the Speed Up button scores 0.90 against this image"
     },
     {
       "action": "wait",
@@ -192,62 +181,42 @@
     {
       "action": "skip_to_unless_setting",
       "setting": "train_troops.enable_shooter",
-      "skip_to": 54,
-      "note": "Shooter Training toggle off — skip to the exit step"
+      "skip_to": 30
     },
     {
-      "action": "tap_template_search",
-      "template": "btn_training_center.png",
-      "required": true,
-      "note": "Re-enter fresh for Shooter"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_more.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_go_to_soldier_training.png",
-      "required": false
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "if_template_tap",
-      "template": "btn_train_troop_icon.png",
-      "required": false,
-      "note": "Universal icon for all soldier types"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
+      "action": "loop_until_template",
+      "any_of": [
+        "btn_shooter_7.png",
+        "btn_shooter_6.png",
+        "btn_shooter_5.png",
+        "btn_shooter_4.png",
+        "btn_shooter_3.png",
+        "btn_shooter_2.png",
+        "btn_shooter_1.png"
+      ],
+      "threshold": 0.85,
+      "max_iterations": 3,
+      "on_each": [
+        {
+          "action": "tap_zone",
+          "x_pct": 94.4,
+          "y_pct": 48.75,
+          "note": "Next troop type arrow"
+        },
+        {
+          "action": "wait",
+          "seconds": 3.0
+        }
+      ],
+      "note": "Arrow across until the shooter portraits show",
+      "skip_to_on_not_found": 30
     },
     {
       "action": "select_troop_level",
       "setting": "train_troops.shooter_level",
       "template_pattern": "btn_shooter_{value}.png",
-      "required": false,
-      "note": "Scrolls left to find the configured level (or scans 10 down to 1 for the highest unlocked tier if set to Promote Troops). Levels 8-10 not captured yet."
+      "promote_keeps_default": true,
+      "required": false
     },
     {
       "action": "wait",
@@ -256,8 +225,9 @@
     {
       "action": "if_template_tap",
       "template": "btn_start_train_troops.png",
+      "threshold": 0.95,
       "required": false,
-      "note": "Universal Start Training button (not Speed Up) — confirms training at the level selected above. If matched, fall through to the normal back-out below."
+      "note": "0.95: the Speed Up button scores 0.90 against this image"
     },
     {
       "action": "wait",
@@ -272,23 +242,7 @@
         "btn_hero_back.png"
       ],
       "required": false,
-      "log_skip": "No back button found — could not back out of the Shooter training panel"
-    },
-    {
-      "action": "wait",
-      "seconds": 4.0
-    },
-    {
-      "action": "tap_first_found",
-      "templates": [
-        "btn_back.png",
-        "btn_back_out_of_page.png",
-        "btn_press_back.png",
-        "btn_hero_back.png"
-      ],
-      "required": false,
-      "log_skip": "No back button found — could not back out to HQ view",
-      "note": "Safety-net exit — lands here directly if every section above was skipped"
+      "log_skip": "No back button \u2014 already at HQ"
     },
     {
       "action": "wait",

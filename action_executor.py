@@ -744,6 +744,17 @@ class ActionExecutor:
 
         screenshot = self.bot.screenshot()
 
+        # A search panel left open by a failed rally/gather hides both view
+        # buttons, and the fallback tap below lands on nothing — every later task
+        # then fails. Tapping the map closes it.
+        if self.vision.find_template(screenshot, self._template_path("btn_search.png"),
+                                     threshold=0.9).found:
+            if self.log_callback:
+                self.log_callback("ensure_hq_view: search panel open — tapping the map to close it")
+            self.bot.tap(int(w * 0.5), int(h * 0.31))
+            time.sleep(2.0)
+            screenshot = self.bot.screenshot()
+
         # Check which view we are in using the HQ view indicator
         # hq_btn is ONLY visible when in HQ view
         # world_btn is ONLY visible when in world view
@@ -3046,6 +3057,10 @@ class ActionExecutor:
             _time.sleep(wait_secs)
 
         promote_value = action.get("promote_value", "Promote Troops")
+        if str(value) == promote_value and action.get("promote_keeps_default"):
+            # The training screen opens with the highest unlocked tier already selected.
+            return _with_skip_to(self._ok(action,
+                "select_troop_level: Promote Troops — keeping the preselected highest tier"))
         if str(value) == promote_value:
             locked_template = action.get("locked_template")
             if locked_template:
@@ -3656,7 +3671,11 @@ class ActionExecutor:
                 if sub_result.status == ActionStatus.ABORT_TASK:
                     return sub_result
 
-        return self._ok(action, f"loop_until_template: reached max_iterations ({max_iter}) without finding done template")
+        result = self._ok(action, f"loop_until_template: reached max_iterations ({max_iter}) without finding done template")
+        skip_to_step = action.get("skip_to_on_not_found")
+        if skip_to_step is not None:
+            result.skip_to = int(skip_to_step) - 1
+        return result
 
     def _loop_while_template(self, action: dict) -> ActionResult:
         """
