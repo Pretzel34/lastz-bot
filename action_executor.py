@@ -4873,7 +4873,6 @@ class ActionExecutor:
         wait_secs      = float(action.get("wait_seconds", 1.5))
         ignore_top_pct = float(action.get("ignore_top_pct", 0))
         required       = action.get("required", False)
-
         paths = [(tmpl, self._template_path(tmpl)) for tmpl in templates_to_try]
         last_ss = None
 
@@ -5322,6 +5321,8 @@ class ActionExecutor:
         required    : if False, returns SKIPPED when neither found (default False)
         log_skip    : message logged when nothing is found
         threshold   : vision confidence override (optional)
+        tap_offset_x, tap_offset_y : shift the tap from the template's centre
+                      (the preferred-donation badge itself isn't tappable)
         """
         import re as _re
 
@@ -5339,8 +5340,10 @@ class ActionExecutor:
         conf  = match.confidence if match is not None else 0
         self._log(f"  [tap_template_or_ocr_pattern] '{template}' conf={conf:.3f} found={bool(match)}")
         if match:
-            self.bot.tap(match.x, match.y)
-            return self._ok(action, f"Tapped preferred template '{template}' at ({match.x}, {match.y})")
+            x = match.x + int(action.get("tap_offset_x", 0))
+            y = match.y + int(action.get("tap_offset_y", 0))
+            self.bot.tap(x, y)
+            return self._ok(action, f"Tapped preferred template '{template}' at ({x}, {y})")
 
         # ── Fallback: OCR scan for pattern ───────────────────────────────
         self._log(f"  [tap_template_or_ocr_pattern] template not found — scanning OCR for pattern '{ocr_pattern}'")

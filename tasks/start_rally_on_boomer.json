@@ -82,6 +82,7 @@
       "action": "if_template_tap",
       "template": "btn_boomer.png",
       "fallback_templates": [
+        "btn_succubus_boomer_s4.png",
         "btn_frostbane_boomer.png",
         "btn_stegosaurus_boomer.png",
         "btn_succubus_boomer.png"

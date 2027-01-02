@@ -32,6 +32,8 @@
     {
       "action": "tap_template_or_ocr_pattern",
       "template": "btn_preferred_donation.png",
+      "tap_offset_x": 42,
+      "tap_offset_y": 37,
       "ocr_pattern": "\\d+/\\d+",
       "required": false,
       "log_skip": "No donatable items found — skipping donation"

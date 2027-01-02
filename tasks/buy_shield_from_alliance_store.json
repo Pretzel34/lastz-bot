@@ -30,15 +30,15 @@
       "action": "tap_template_from_setting",
       "setting": "shield.shield_type",
       "map": {
-        "8hr shield": "btn_buy_08_shield_modified.png",
-        "24hr shield": "btn_buy_24_shield_modified.png"
+        "8hr shield": "btn_shop_08_shield_icon.png",
+        "24hr shield": "btn_shop_24_shield_icon.png"
       },
-      "max_scrolls": 1,
+      "max_scrolls": 3,
       "wait_seconds": 4.0,
-      "tap_offset_y": 54,
+      "tap_offset_y": 72,
       "threshold": 0.9,
       "required": false,
-      "note": "Step 5: find the shop card for the shield type selected in farm settings. Store UI changed — the old icon-only btn_shop_*_hr_shield.png templates no longer match, so this now matches the whole card (icon + Stock/Purchase Limit/Sales) and taps 54px below the card centre to land on the card's own Buy bar at the bottom. Raised threshold to 0.9 (default 0.7) — confirmed live 2026-09-25 that most of this template is generic card chrome shared by every item in the store, so a weak/borderline match can land on the WRONG item's card and buy it instead (test_20260925_200129.log: matched at only conf=0.780)"
+      "note": "Step 5: match only the shield icon on the card (2027-01-01). The whole-card templates included the changing Stock/Sales/Purchase Limit area and scored 0.89-0.91 against a 0.9 cut-off, so available shields were missed. tap_offset_y 72 lands on the card's own Buy bar. A sold-out card opens nothing, which falls through to the diamond purchase."
     },
     {
       "action": "wait",

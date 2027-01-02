@@ -235,6 +235,27 @@
       "required": false,
       "log_skip": "No back button found — could not back out to HQ view",
       "note": "Back out — research task complete. Was a single unguarded btn_press_back.png attempt; that left the screen stuck on the research panel whenever it didn't match, which the very next task (Full Preparedness -> hero_progression) would silently inherit."
+    },
+    {
+      "action": "wait",
+      "seconds": 3.0
+    },
+    {
+      "action": "loop_until_template",
+      "any_of": ["btn_warehouse.png"],
+      "max_iterations": 4,
+      "on_each": [
+        {
+          "action": "tap_first_found",
+          "templates": ["btn_back.png", "btn_back_out_of_page.png", "btn_press_back.png", "btn_hero_back.png"],
+          "required": false
+        },
+        {
+          "action": "wait",
+          "seconds": 3.0
+        }
+      ],
+      "note": "One back only reaches the Techs list. Keep backing out until the Warehouse icon shows, or Gather Alliance Building can't see the Alliance icon (2027-01-01, 0 of 133 runs)."
     }
   ]
 }

@@ -131,6 +131,22 @@
     {
       "action": "wait",
       "seconds": 4.0
+    },
+    {
+      "action": "tap_first_found",
+      "templates": [
+        "btn_back.png",
+        "btn_back_out_of_page.png",
+        "btn_press_back.png",
+        "btn_hero_back.png"
+      ],
+      "required": false,
+      "log_skip": "No second back button — already at HQ",
+      "note": "The first back only reaches the VIP page. Without this the warehouse icon is hidden and the shield just bought is never applied (2027-01-01, four farms)."
+    },
+    {
+      "action": "wait",
+      "seconds": 4.0
     }
   ]
 }
